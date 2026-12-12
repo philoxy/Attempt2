@@ -10,7 +10,7 @@ HEIGHT = 480
 CAM_WIDTH = 640
 CAM_HEIGHT = 480
 screen = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-display = pygame.display.set_mode((WIDTH, HEIGHT), pygame.RESIZABLE, vsync=1)
+display = pygame.display.set_mode((WIDTH, HEIGHT), vsync=1)
 icon = pygame.image.load("assets/icon.png").convert_alpha()
 pygame.display.set_caption("Attempt 2")
 pygame.display.set_icon(icon)
@@ -21,6 +21,8 @@ font = pygame.font.Font('assets/font/95.otf', size=24)
 font_m = pygame.font.Font('assets/font/95.otf', size=32)
 font_l = pygame.font.Font('assets/font/95.otf', size=36)
 
+font2_s = pygame.font.Font('assets/font/s1.otf')
+font2 = pygame.font.Font('assets/font/s1.otf', size=26)
 font2_l = pygame.font.Font('assets/font/s1.otf', size=40)
 font2_xl = pygame.font.Font('assets/font/s1.otf', size=70)
 
@@ -28,9 +30,11 @@ prevKeys = [False for _ in range(len(pygame.key.get_pressed()))]
 
 TILESIZE = 40 #do NOT change
 FPS = 60
-FADE_O = 255 #opaque
-FADE_T = 0 #transparent
+OPAQUE = 255 #opaque
+TRANSPARENT = 0 #transparent
 PLAYERS = 1
+MAXPLAYERS = 2
+CAM_SMOOTH = 0.2
 
 SECOND = 60
 MINUTE = 3600
@@ -46,10 +50,39 @@ class menus:
     PAUSE = 0
     OPTION = 1
     RETRY = 2
+    VOLUME = 3
+    CONTROL = 4
+    TITLE = 5
+    prevMenus = [None, PAUSE, PAUSE, OPTION, OPTION, TITLE]
 
-fadeLayer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-fadeLayer.fill((0,0,0, 255))
-fadeTime, fadeStart, fadeEnd = 0, FADE_T, FADE_T
+with open('settings.txt', 'r') as settingsFile:
+    settingsLines = settingsFile.read().split('\n')
+    print(settingsLines)
+class settings:
+    fullscreen = bool(int(settingsLines[0]))
+    brightness = int(settingsLines[1])
+    volume = int(settingsLines[2])
+    mus_volume = int(settingsLines[3])
+    sfx_volume = int(settingsLines[4])
+
+class optTypes:
+    ENTER = 0
+    INCREMENT = 1
+    BACK = 2
+    QUIT = 3
+    TOGGLE = 4
+    FUNCTION = 5
+
+class skins:
+    SODA = 'soday'
+    DONNIE = 'donnie'
+    EVILSODA = 'evilsoday'
+    PIN = 'yellowpin'
+    TESTY = 'mt2guy'
+
+class coinTypes:
+    CD = 0
+    SHERBET = 1
 
 #debug/unused settings
 SHOWHITBOXES = 0
@@ -64,27 +97,46 @@ def loadimg(img):
 img_obj = loadimg('assets/objects.png')
 img_flag = loadimg('assets/flags.png')
 img_rock = loadimg('assets/tilesets/rock.png')
-#img_grass = loadimg('assets/tilesets/grass.png')
+img_grass = loadimg('assets/tilesets/grass.png')
 img_coin = loadimg('assets/collectables.png')
+img_extra = loadimg('assets/tiled/tiled_objects.png')
 
 img_cursor = loadimg('assets/cursor.png')
+img_pinsor = loadimg('assets/cursor2.png')
 img_note = loadimg('assets/note.png')
 
-snd_spring = pygame.mixer.Sound('assets/sfx/spring.mp3')
-snd_spike = pygame.mixer.Sound('assets/sfx/death.mp3')
-snd_fall = pygame.mixer.Sound('assets/sfx/fall.mp3')
-snd_win = pygame.mixer.Sound('assets/sfx/tada.mp3')
-snd_tally = pygame.mixer.Sound('assets/sfx/scoreadd.mp3')
-snd_register = pygame.mixer.Sound('assets/sfx/scoretotal.mp3')
-snd_button = pygame.mixer.Sound('assets/sfx/button.mp3')
-snd_twinkle = pygame.mixer.Sound('assets/sfx/twinkle.mp3')
+class snd:
+    spring = pygame.mixer.Sound('assets/sfx/spring.mp3')
+    spike = pygame.mixer.Sound('assets/sfx/death.mp3')
+    fall = pygame.mixer.Sound('assets/sfx/fall.mp3')
+    win = pygame.mixer.Sound('assets/sfx/tada.mp3')
+    tally = pygame.mixer.Sound('assets/sfx/scoreadd.mp3')
+    register = pygame.mixer.Sound('assets/sfx/scoretotal.mp3')
+    button = pygame.mixer.Sound('assets/sfx/button.mp3')
+    twinkle = pygame.mixer.Sound('assets/sfx/twinkle.mp3')
+    fail = pygame.mixer.Sound('assets/sfx/fail.mp3')
+    respawn = pygame.mixer.Sound('assets/sfx/respawn.mp3')
+    menuSelect = pygame.mixer.Sound('assets/sfx/select2.mp3')
+    menuEnter = pygame.mixer.Sound('assets/sfx/select.mp3')
+    menuBack = pygame.mixer.Sound('assets/sfx/back.mp3')
 
-snd_twinkle.set_volume(0.8)
-snd_spike.set_volume(0.8)
-snd_register.set_volume(0.8)
+    twinkle.set_volume(0.8)
+    spike.set_volume(0.8)
+    register.set_volume(0.8)
+
+def setVolume():
+    for sound in vars(snd).values():
+        if isinstance(sound, pygame.mixer.Sound):
+            sound.set_volume(settings.sfx_volume/100*settings.volume/100)
+
+    snd.twinkle.set_volume(0.8*settings.sfx_volume/100*settings.volume/100)
+    snd.spike.set_volume(0.8*settings.sfx_volume/100*settings.volume/100)
+    snd.register.set_volume(0.8*settings.sfx_volume/100*settings.volume/100)
+    currentMap.mus.set_volume(settings.mus_volume/100*settings.volume/100)
 
 if CLEARMUS:
-    mus_clear = pygame.mixer.Sound('assets/mus/clear.mp3')
+    class mus:
+        mus_clear = pygame.mixer.Sound('assets/mus/clear.mp3')
 
 def ease(t):
     return 1 - ((1 - t) ** 3)
@@ -140,6 +192,7 @@ def collide(object, rect, direction):
                     object.offsetY += (object.rect[1]-object.prevPos[1])
     return collided
 
+
 def sideCollide(object, rect, side, offset=0):
     collided = False
     try:
@@ -159,16 +212,41 @@ def sideCollide(object, rect, side, offset=0):
         collided = (rect1PrevSide <= rect2Side+offset and rect1Side >= rect2Side+offset) or (rect1PrevSide >= rect2Side+offset and rect1Side <= rect2Side+offset)
     return collided
 
-def setFadeVars(start, end):
-    global fadeTime, fadeStart, fadeEnd
-    fadeTime = 0
-    fadeStart, fadeEnd = start, end
+class fadelayer:
+    def __init__(self):
+        self.timer = 0
+        self.start, self.end = 0, 0
+        self.surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        self.surf.fill((0,0,0,255))
+        self.continueFading = True
+        self.add = 1/FPS*2
+        self.done = False
 
-def fade():
-    global fadeTime, fadeStart, fadeEnd
-    fadeLayer.set_alpha(pygame.math.lerp(fadeStart, fadeEnd, ease(fadeTime)))
-    fadeTime += 1/FPS*2
-    fadeTime = round(fadeTime, 2)
+    def reset(self):
+        self.timer = 0
+        self.start, self.end = 0, 0
+        self.done = False
+
+    def fade(self):
+        self.surf.set_alpha(pygame.math.lerp(self.start, self.end, ease(self.timer)))
+
+    def update(self):
+        if self.continueFading:
+            self.timer += self.add
+        if self.timer >= 1:
+            self.done = True
+
+fadeLayer = fadelayer()
+brightness = fadelayer()
+brightness.surf.fill((10,0,0,255))
+brightness.surf.set_alpha(0)
+
+def isOn(bool):
+    if bool:
+        text = 'On'
+    else:
+        text = 'Off'
+    return text
 
 #objects
 class Spring:
@@ -200,6 +278,8 @@ class Spring:
         self.image_boing.blit(img_obj, area=(TILESIZE, 0, TILESIZE, TILESIZE))
         self.image_boing = pygame.transform.rotate(self.image_boing, -rotation*90)
 
+        self.image = self.image_unboing
+
     def collide(self, object):
         if self.rect.colliderect(object.rect):
             match self.rotation:
@@ -213,26 +293,37 @@ class Spring:
                         object.yVel = -self.boingness
                 case 1:
                     object.xVel = self.boingness
+                    object.facing = 1
                 case 2:
                     object.yVel = self.boingness
                 case 3:
                     object.xVel = -self.boingness
+                    object.facing = -1
             if isinstance(object, Player) and self.rotation == 0:
                 object.jumps[1] = 1
             self.activateTimer = 30
 
+            playSound = False
 
-    def draw(self, player=None):
-        global playerList
+            for player in playerList:
+                if self in getNearbyObjects(player):
+                    playSound = True
+                    break
 
+            if playSound:
+                snd.spring.stop()
+                snd.spring.play()
+
+
+    def update(self, player):
         if self.activateTimer > 0:
             self.activateTimer -= 1
             self.image = self.image_boing
         else:
             self.image = self.image_unboing
 
-        if self.activateTimer == 28:
-            snd_spring.play()
+    def draw(self, player=None):
+        global playerList
 
         if player != None:
             player.camera.blit(self.image, dest=(int(player.cameraPos[0])+self.pos[0], int(player.cameraPos[1])+self.pos[1]))
@@ -253,7 +344,7 @@ class Goal:
         self.anim = 0
 
     def collide(self, player):
-        if self.rect.colliderect(player.rect) and player.deathType == '' or player.won == self.type:
+        if (self.rect.colliderect(player.rect) or player.won == self.type) and player.deathType == '':
             player.win(self.type)
 
     def draw(self, player):
@@ -319,7 +410,7 @@ class Checkpoint:
         if self.rect.colliderect(player.rect) and player.checkpoint != self and (player.deathType == '' and not player.won):
             player.checkpoint = self
             player.lastCheckpoint = (self.rect[0], self.rect[1])
-            player.health = player.maxHP
+            player.health = currentMap.maxHP
 
     def draw(self, player):
         if player.checkpoint == self:
@@ -454,8 +545,8 @@ class Button:
                 self.pressed = True
                 if unlock:
                     self.pressing = True
-                    snd_button.stop()
-                    snd_button.play()
+                    snd.button.stop()
+                    snd.button.play()
 
 
                     for door in currentMap.doors:
@@ -493,13 +584,17 @@ class Button:
             pygame.draw.rect(player.camera, (255, 0, 255), (int(player.cameraPos[0])+self.press_buttonrect[0], int(player.cameraPos[1])+self.press_buttonrect[1], self.press_buttonrect[2], self.press_buttonrect[3]))
 
 class Collectable:
-    def __init__(self, x, y):
-        self.rect = pygame.Rect(x+5, y+5, 30, 30)
+    def __init__(self, x, y, type=coinTypes.CD):
+        if type == coinTypes.CD:
+            self.rect = pygame.Rect(x+5, y+5, 30, 30)
+        elif type == coinTypes.SHERBET:
+            self.rect = pygame.Rect(x+5, y, 20, 30)
         self.got = False
         self.gotTimer = -1
         self.anim = 0
         self.frame = 0
         self.image = pygame.Surface((30, 30), pygame.SRCALPHA)
+        self.type = type
 
     def draw(self, player):
         if self.gotTimer == -1:
@@ -511,31 +606,41 @@ class Collectable:
                 self.got = True
 
         self.image.fill((0,0,0,0))
+
+        if self.type == coinTypes.CD:
+            frameMax = 8
+        elif self.type == coinTypes.SHERBET:
+            frameMax = 3
+
+        self.frame = int(pygame.time.get_ticks()%(500*frameMax)/500)
+
+        self.sprite = (self.sprite[0], self.sprite[1]-self.type*30, self.sprite[2], self.sprite[3])
+
         self.image.blit(img_coin, self.sprite)
 
-        if 4 <= self.frame <= 7 and self.gotTimer == 0:
-            self.image = pygame.transform.flip(self.image, True, False)
-            
+        if self.type == coinTypes.CD:
+
+            if 4 <= self.frame <= 7 and self.gotTimer == -1:
+                self.image = pygame.transform.flip(self.image, True, False)
+                
         if not(self.gotTimer == 0):
             player.camera.blit(self.image, dest=(int(player.cameraPos[0])+self.rect[0], int(player.cameraPos[1])+self.rect[1]))
             if SHOWHITBOXES:
                 pygame.draw.rect(player.camera, (200, 200, 255), (int(player.cameraPos[0])+self.rect[0], int(player.cameraPos[1])+self.rect[1], self.rect[2], self.rect[3]))
 
-
-    def update(self):
-        self.anim += 1
-        if self.anim > 169:
-            self.anim = 0
-        self.frame = math.floor(self.anim/20)
-
     def collide(self, player):
-        global playerList
+        global playerList, currentMap
 
         if self.rect.colliderect(pygame.Rect(player.rect)) and self.gotTimer == -1 and (player.deathType == '' and not player.won):
-            snd_twinkle.play()
-            for players in playerList:
-                players.coins += 1
-            self.gotTimer = 7
+            if self.type == coinTypes.CD:
+                snd.twinkle.play()
+                for players in playerList:
+                    players.coins += 1
+                self.gotTimer = 7
+            elif self.type == coinTypes.SHERBET:
+                self.gotTimer = 0
+                if player.health < currentMap.maxHP:
+                    player.health += 1
             
 class Bridge:
     def __init__(self, x, y):
@@ -566,7 +671,10 @@ def enemymove_normal(enemy):
     collided = False
 
     if not enemy.dead:
-        enemy.xVel = enemy.facing*enemy.speed
+        if abs(enemy.xVel) <= 1:
+            enemy.xVel = enemy.facing*enemy.speed
+        else:
+            enemy.xVel *= 0.9
 
     enemy.rect = changePos(enemy.rect, enemy.xVel, 0)
 
@@ -587,6 +695,9 @@ def enemymove_normal(enemy):
         for player in playerList:
             if not enemy.dead and enemy.rect.colliderect(player.rect) and not sideCollide(player, enemy.rect, 0):
                 player.hurt(enemy)
+        for obj in currentMap.objects:
+            if isinstance(obj, Spring):
+                obj.collide(enemy)
 
         if enemy.xVel == 0:
             enemy.facing *= -1
@@ -631,6 +742,9 @@ def enemymove_normal(enemy):
                 enemy.yVel = -currentMap.grav*8
                 player.yVel = -player.yVel*0.8
                 player.jumps[1] = 1
+        for obj in currentMap.objects:
+            if isinstance(obj, Spring):
+                obj.collide(enemy)
 
     if not enemy.dead:
         for tile in getNearbyTiles(enemy):
@@ -695,6 +809,7 @@ class Map:
     def __init__(self, folder):
         self.path = folder
         self.grav = 1
+        self.maxHP = 3
         self.bg = loadimg(f'{folder}/bg.png')
         self.mus = pygame.mixer.Sound(f'{folder}/mus.mp3')
         with open(f'{folder}/mus.pxy', 'r') as file:
@@ -710,9 +825,9 @@ class Map:
         self.musPopupPos = 0
         self.map, self.bgmap = [], []
         self.parsetmx(folder)
+        self.map, self.tiles, self.mapsurf = self.draw(self.map)
         self.loadObjects()
         self.loadEnemies()
-        self.map, self.tiles, self.mapsurf = self.draw(self.map)
         self.bgmap, a, self.bgmapsurf = self.draw(self.bgmap, False)
         self.bgmapsurf.fill((128,128,128), special_flags=pygame.BLEND_RGB_MULT)
 
@@ -811,10 +926,15 @@ class Map:
                         self.coins.append(Collectable(x, y))
                     case 36: #bridge
                         self.objects.append(Bridge(x, y))
+                    case 37: #ice cream yay
+                        self.coins.append(Collectable(x, y, type=coinTypes.SHERBET))
                     case _:
                         print("Error: Failed to load object: Unknown object type")
                         print(f'Object ID: {object.attrib['gid']}')
-                        print("")
+                        #print("Making this object a tile instead...")
+                        #print("")
+                        #self.objects.append(Tile(x, y, True))
+                        #self.mapsurf.blit(img_extra, area=(80, 80, TILESIZE, TILESIZE), dest=(x, y))
 
         for button in self.buttons:
             for door in self.doors:
@@ -901,11 +1021,17 @@ class Map:
             for tile in row:
                 tile = int(tile)
                 x += 1
-                if 0 < tile <= 25:
-                    mapsurf.blit(img_rock, dest=(x*TILESIZE, y*TILESIZE), area=(((tile-1)%5)*TILESIZE, math.floor((tile-1)/5)*TILESIZE, TILESIZE, TILESIZE))
-                    tiles[y][x] = Tile(x, y, collide=collision)
-                else:
+                if 1 <= tile <= 25:
+                    img = img_rock
+                elif 52 <= tile <= 77:
+                    img = img_grass 
+                    tile -= 51
+
+                if tile == 0:
                     tiles[y][x] = None
+                else:
+                    mapsurf.blit(img, dest=(x*TILESIZE, y*TILESIZE), area=(((tile-1)%5)*TILESIZE, math.floor((tile-1)/5)*TILESIZE, TILESIZE, TILESIZE))
+                    tiles[y][x] = Tile(x, y, collide=collision)
 
         return map, tiles, mapsurf
 
@@ -941,14 +1067,10 @@ class Map:
     def update(self):
         for player in playerList:
             for object in getNearbyObjects(player):
-                if isinstance(object, Checkpoint) or isinstance(object, Button):
+                if isinstance(object, Checkpoint) or isinstance(object, Button) or isinstance(object, Enemy) or isinstance(object, Spring):
                     object.update(player)
                 if isinstance(object, Collectable):
                     object.collide(player)
-        for coin in self.coins:
-            coin.update()
-        for enemy in self.enemies:
-            enemy.update()
 
 
 class Player:
@@ -956,12 +1078,9 @@ class Player:
         self.lastCheckpoint = (currentMap.spawnPos[0], currentMap.spawnPos[1]-TILESIZE)
         self.spawnPoint = self.lastCheckpoint
         self.checkpoint = None
-        self.maxHP = 3
+        self.fadeLayer = fadelayer()
         self.reset()
         self.camera = pygame.Surface((CAM_WIDTH, CAM_HEIGHT), pygame.SCALED)
-        self.fadeLayer = pygame.Surface((CAM_WIDTH, CAM_HEIGHT), pygame.SRCALPHA)
-        self.fadeLayer.fill((0,0,0,255))
-        self.fadeLayer.set_alpha(0)
         self.controls = []
         self.keysDown = []
         for button in controls:
@@ -971,6 +1090,7 @@ class Player:
         self.score = 0
         self.anim = 0
         self.frame = 0
+        self.skin = char
         self.spritesheet = loadimg(f'assets/players/{char}.png')
         self.coins = 0
         self.onGround = False
@@ -997,14 +1117,14 @@ class Player:
         self.speed = 8
         self.coyoteTime = 0
         self.won = False
-        self.fadeTime = 0
-        self.fadeStart, self.fadeEnd = FADE_O, FADE_T
+        self.fadeLayer.timer = 0
+        self.fadeLayer.start, self.fadeLayer.end = OPAQUE, TRANSPARENT
         self.facing = 1
         self.dead = False
         self.deathType = ''
         self.scoreBonuses = [0, 0, 0, 0] #time, collectables, secret exit, perfect
         self.canMove = True
-        self.health = self.maxHP
+        self.health = currentMap.maxHP
         self.invuln = 0
 
     def debug_drawRect(self):
@@ -1024,7 +1144,8 @@ class Player:
                 self.prevPos = pygame.FRect(self.prevPos[0], self.prevPos[1]-self.size/4, self.prevPos[2], self.prevPos[3]+self.size/4)
                 self.rect = pygame.FRect(self.rect[0], self.rect[1]-self.size/4, self.rect[2], self.rect[3]+self.size/4)
                 self.crouching = False
-            self.setFadeVars(100, 100)
+            self.fadeLayer.start, self.fadeLayer.end = 100, 100
+            self.fadeLayer.timer = 0
             self.score = int(self.score)
             if self.timer < MINUTE/2:
                 self.scoreBonuses[0] = 5000
@@ -1057,10 +1178,10 @@ class Player:
             if CLEARMUS:
                 mus_clear.play()
             else:
-                snd_win.play()
+                snd.win.play()
         if self.winTimer > 0:
             self.winTimer += 1
-        if self.winTimer > 120 and not any(self.scoreBonuses) and self.fadeTime > 2:
+        if self.winTimer > 120 and not any(self.scoreBonuses) and self.fadeLayer.timer > 2:
             currentMap.mus.play()
             for player in playerList:
                 player.lastCheckpoint = (currentMap.spawnPos[0], currentMap.spawnPos[1]-TILESIZE)
@@ -1068,7 +1189,8 @@ class Player:
                 player.timer = 0
                 player.checkpoint = None
                 player.reset()
-                player.setFadeVars(FADE_O, FADE_T)
+                player.fadeLayer.start, player.fadeLayer.end = OPAQUE, TRANSPARENT
+                player.fadeLayer.timer = 0
                 player.coins = 0
             currentMap.reset()
 
@@ -1078,19 +1200,20 @@ class Player:
             currentMap.mus.stop()
         if self.deathTimer == 0:
             if deathType == 'normal':
-                snd_spike.stop()
-                snd_spike.play()
+                snd.spike.stop()
+                snd.spike.play()
                 self.yVel = -10
                 self.deathTimer = FPS*2
             elif deathType == 'fell':
-                snd_fall.stop()
-                snd_fall.play()
+                snd.fall.stop()
+                snd.fall.play()
                 self.deathTimer = FPS
             elif deathType == 'reset':
                 self.deathTimer = FPS
             self.deathType = deathType
         if self.deathTimer == FPS:
-            self.setFadeVars(FADE_T, FADE_O)
+            self.fadeLayer.start, self.fadeLayer.end = TRANSPARENT, OPAQUE
+            self.fadeLayer.timer = 0
             if self.deathType == 'reset':
                 self.deathTimer = 30
         self.deathTimer -= 1
@@ -1107,7 +1230,7 @@ class Player:
                 self.health -= 1
 
             if isinstance(object, Spike):
-                snd_spike.play()
+                snd.spike.play()
 
             if self.health != 0:
                 self.invuln  = -1
@@ -1137,15 +1260,6 @@ class Player:
         if self.currentAbility == ["wj", 0]:
             self.currentAbility = ["wj", 1]
             self.facing *= -1
-
-    def setFadeVars(self, start, end):
-        self.fadeTime = 0
-        self.fadeStart, self.fadeEnd = start, end
-
-    def fade(self):
-        self.fadeLayer.set_alpha(pygame.math.lerp(self.fadeStart, self.fadeEnd, ease(self.fadeTime)))
-        self.fadeTime += 1/FPS*2
-        self.fadeTime = round(self.fadeTime, 2)
 
     def playerCollide(self, player, axis):
         if axis == 'x':
@@ -1222,7 +1336,7 @@ class Player:
                 if self.currentAbility[1] == 0:
                     if self.yVel >= 3:
                         self.yVel = 3
-                    if keyPress_single(self.controls[0]) and self.yVel == 3:
+                    if keyPress_single(self.controls[4]) and self.yVel == 3:
                         self.jumps[1] = 0
                         self.jump()
                     if self.onGround:
@@ -1266,7 +1380,7 @@ class Player:
         if self.canMove:
 
             if keyPress_single(self.controls[2]):
-                if not self.crouching and not self.onGround and (self.currentAbility == [None, None] or self.currentAbility == ["wj", 0]):
+                if not self.crouching and not self.onGround and self.currentAbility == [None, None]:
                     self.currentAbility = ["gp", 0] #ground pound
                     self.yVel = 10*self.grav
 
@@ -1338,13 +1452,16 @@ class Player:
             if isinstance(object, Spike):
                 object.collide(self)
 
+            if isinstance(object, Tile):
+                collide(self, object.rect, 'x')
+
         for tile in getNearbyTiles(self):
             if not wallCollide:
                 wallCollide = collide(self, tile.rect, 'x')
             else:
                 collide(self, tile.rect, 'x')
 
-        if wallCollide and not self.onGround:
+        if wallCollide and not self.onGround and not keyPress(self.controls[5]):
             if self.currentAbility == [None, None]:
                 if keyPress(self.controls[3]):
                     self.facing = 1
@@ -1352,12 +1469,12 @@ class Player:
                     self.facing = -1
             if self.currentAbility == [None, None] and self.yVel >= 3:         
                 self.currentAbility = ["wj", 0]
-        elif not(self.currentAbility[0] == "wj" and self.currentAbility[1] > 1) and self.currentAbility[0] != "gp":
+        elif not(self.currentAbility[0] == "wj" and self.currentAbility[1] != 0) and self.currentAbility[0] != "gp":
             self.currentAbility = [None, None]
 
         self.yVel += self.grav/2
 
-        if self.canMove and keyPress_single(self.controls[0]) and self.invuln != -1:
+        if self.canMove and keyPress_single(self.controls[4]) and self.invuln != -1:
             if self.jumps[1] > 0:
                 if not self.currentAbility[0] == "wj":
                     if self.coyoteTime > 0 or self.jumps[0]-1 == self.jumps[1]:
@@ -1375,7 +1492,6 @@ class Player:
                     self.playerCollide(player, 'y')
 
         self.onGround = False
-
         for object in getNearbyObjects(self.rect):
 
             if isinstance(object, Button):
@@ -1391,6 +1507,9 @@ class Player:
         
             if isinstance(object, Bridge) or isinstance(object, Spike):
                 object.collide(self)
+
+            if isinstance(object, Tile):
+                collide(self, object.rect, 'y')
         for tile in getNearbyTiles(self):
             collide(self, tile.rect, 'y')
 
@@ -1404,22 +1523,15 @@ class Player:
 
     def cameraMove(self):
         global currentMap
-        rightCameraBorder = self.rect[0]+int(self.size*3/4) > CAM_WIDTH*0.6-self.cameraPos[0] and self.xVel > 0.75 and self.cameraPos[0] > -(len(currentMap.map[0]))*TILESIZE+CAM_WIDTH
-        leftCameraBorder = self.rect[0] < CAM_WIDTH*0.4-self.cameraPos[0] and self.xVel < -0.75 and self.cameraPos[0] < 0
-        topCameraBorder = self.rect[1] < CAM_HEIGHT*0.4-self.cameraPos[1] and self.yVel < -0.75 and self.cameraPos[1] < 0
-        bottomCameraBorder = self.rect[1]+self.size > CAM_HEIGHT*0.6-self.cameraPos[1] and self.yVel > 0.75 and self.cameraPos[1] > -(len(currentMap.map))*TILESIZE+CAM_HEIGHT
 
-        if leftCameraBorder or rightCameraBorder:
-            self.cameraPos = (self.cameraPos[0]-(self.rect[0]-self.prevPos[0]), self.cameraPos[1])
-            self.offsetX += (self.rect[0]-self.prevPos[0])
+        cameramove = (self.cameraPos[0]-(-self.rect[0]+(CAM_WIDTH/2-20)), self.cameraPos[1]-(-self.rect[1]-TILESIZE+(CAM_HEIGHT/2-20)))
 
-        if topCameraBorder or bottomCameraBorder:
-            self.cameraPos = (self.cameraPos[0], self.cameraPos[1]-(self.rect[1]-self.prevPos[1]))
-            self.offsetY += (self.rect[1]-self.prevPos[1])
+        self.cameraPos = (self.cameraPos[0]-(cameramove[0]*CAM_SMOOTH), self.cameraPos[1]-(cameramove[1]*CAM_SMOOTH))
 
         if self.cameraPos[0] > 0:
             self.offsetX += self.cameraPos[0]
             self.cameraPos = (0, self.cameraPos[1])
+
         if self.cameraPos[0] < -(len(currentMap.map[0]))*TILESIZE+CAM_WIDTH:
             self.offsetX += self.cameraPos[0]-(-(len(currentMap.map[0]))*TILESIZE+CAM_WIDTH)
             self.cameraPos = (-(len(currentMap.map[0]))*TILESIZE+CAM_WIDTH, self.cameraPos[1])
@@ -1427,6 +1539,7 @@ class Player:
         if self.cameraPos[1] > 0:
             self.offsetY += self.cameraPos[1]
             self.cameraPos = (self.cameraPos[0], 0)
+
         if self.cameraPos[1] < -(len(currentMap.map))*TILESIZE+CAM_HEIGHT:
             self.offsetY += self.cameraPos[1]-(-(len(currentMap.map))*TILESIZE+CAM_HEIGHT)
             self.cameraPos = (self.cameraPos[0], -(len(currentMap.map))*TILESIZE+CAM_HEIGHT)
@@ -1449,10 +1562,10 @@ class Player:
     def drawUI(self):
         global playerList
         if not self.won:
-            timer, timer_rect = drawText(f'Time: {self.getTime()}')
-            score, score_rect = drawText(f'Score: {self.score}')
-            coins, coins_rect = drawText(f'CDs: {self.coins}')
-            helth, helth_rect = drawText(f'HP: {self.health}/{self.maxHP}')
+            timer, timer_rect = drawText(f'Time: {self.getTime()}', font=font2, antialias=True)
+            score, score_rect = drawText(f'Score: {self.score}', font=font2, antialias=True)
+            coins, coins_rect = drawText(f'CDs: {self.coins}', font=font2, antialias=True)
+            helth, helth_rect = drawText(f'HP: {self.health}/{currentMap.maxHP}', font=font2, antialias=True)
 
             timer_rect.topleft = (10, 10)
             score_rect.topright = (CAM_WIDTH-10, 10)
@@ -1464,9 +1577,9 @@ class Player:
             self.camera.blit(coins, coins_rect)
             self.camera.blit(helth, helth_rect)
 
-            self.camera.blit(self.fadeLayer)
+            self.camera.blit(self.fadeLayer.surf)
         else:
-            self.camera.blit(self.fadeLayer)
+            self.camera.blit(self.fadeLayer.surf)
             allWon = True
             winners = len(playerList)
             for player in playerList:
@@ -1488,7 +1601,7 @@ class Player:
                     delay1, delay2, delay3 = 55, 110, 270
                 else:
                     delay1, delay2, delay3 = 40, 50, 120
-                self.camera.blit(self.fadeLayer)
+                self.camera.blit(self.fadeLayer.surf)
                 youwin, youwin_rect = drawText('You Won!', font=font_l)
                 youwin_rect.center = (CAM_WIDTH/2, pygame.math.lerp(-200, CAM_HEIGHT/8, ease(self.winTimer/30)))
                 self.camera.blit(youwin, youwin_rect)
@@ -1521,10 +1634,10 @@ class Player:
                     for bonuses in range(len(self.scoreBonuses)):
                         self.score += self.scoreBonuses[bonuses]
                         self.scoreBonuses[bonuses] = 0
-                    snd_register.play()
+                    snd.register.play()
                     self.winTimer = delay3
-                    self.setFadeVars(100, FADE_O)
-                    self.fadeTime = -4
+                    self.fadeLayer.start, self.fadeLayer.end = 100, OPAQUE
+                    self.fadeLayer.timer = -4
 
                 if self.winTimer > delay3:
                     if any(self.scoreBonuses):
@@ -1533,14 +1646,14 @@ class Player:
                                 self.scoreBonuses[bonus] -= self.scoreBonuses[bonus] - (self.scoreBonuses[bonus]-50)
                                 self.score += self.scoreBonuses[bonus] - (self.scoreBonuses[bonus]-50)
 
-                        if not snd_tally.get_num_channels():
-                            snd_tally.play()
+                        if not snd.tally.get_num_channels():
+                            snd.tally.play()
                         if not any(self.scoreBonuses):
-                            snd_register.play()
-                            self.setFadeVars(100, FADE_O)
-                            self.fadeTime = -4
-                if self.winTimer > delay3 and not any(self.scoreBonuses) and self.fadeTime > 0:
-                    self.camera.blit(self.fadeLayer)
+                            snd.register.play()
+                            self.fadeLayer.start, self.fadeLayer.end = 100, OPAQUE
+                            self.fadeLayer.timer = -4
+                if self.winTimer > delay3 and not any(self.scoreBonuses) and self.fadeLayer.timer > 0:
+                    self.camera.blit(self.fadeLayer.surf)
 
     def drawPlayer(self):
         global playerList
@@ -1560,6 +1673,8 @@ class Player:
 
             if player.crouching:
                 sprite = ((player.frame%2)*30, 80, 30, 40)
+            elif keyPress(player.controls[0]) and self.onGround and not keyPress(player.controls[1]) and not keyPress(player.controls[3]):
+                sprite = ((30,120,30,40))
 
             if player.currentAbility == ["gp", 0]:
                 sprite = (60, 80, 30, 40)
@@ -1582,11 +1697,13 @@ class Player:
             if player.facing == -1:
                 player.playerSprite = pygame.transform.flip(player.playerSprite, True, False)
 
+            offset = (self.cameraPos[0]-(-self.rect[0]+(CAM_WIDTH/2-20)), self.cameraPos[1]-(-self.rect[1]-TILESIZE+(CAM_HEIGHT/2-20)))
+
             if player == self:
-                tempRect = getPlayerRect(player, (self.offsetX+self.spawnPoint[0], self.offsetY+self.spawnPoint[1]+TILESIZE))
+                tempRect = (offset[0]+(CAM_WIDTH/2-20), offset[1]-TILESIZE+(CAM_HEIGHT/2-20), 1, 1)
             else:
-                tempRect = getPlayerRect(player, (self.offsetX+self.spawnPoint[0], self.offsetY+self.spawnPoint[1]+TILESIZE))
-            tempRect = (tempRect[0]-3, tempRect[1]-10, tempRect[2], tempRect[3])
+                tempRect = getPlayerRect(player, (self.rect[0]-offset[0], self.rect[1]-offset[1]+TILESIZE))
+            tempRect = (tempRect[0]-2.5, tempRect[1]-10, tempRect[2], tempRect[3])
             self.camera.blit(player.playerSprite, dest=tempRect)
 
     def update(self):
@@ -1595,7 +1712,7 @@ class Player:
             self.move()
             if keyPress_single(pygame.K_r):
                 self.die('reset')
-        if self.deathType == '':
+        if self.deathType == '' and GAMESTATE == states.PLAYING:
             self.cameraMove()
         if self.deathType != '' and not self.won:
             self.die(self.deathType)
@@ -1618,7 +1735,8 @@ class Player:
         if not self.won and self.deathType == '' and GAMESTATE == states.PLAYING:
             self.timer += 1
 
-        self.fade()
+        self.fadeLayer.fade()
+        self.fadeLayer.update()
         self.drawUI()
 
 class Menu:
@@ -1627,14 +1745,11 @@ class Menu:
         self.bg.fill((0,0,0,100))
         self.prevType = None
         self.type = None
-        self.prevMenu = None
         self.cursor = 0
         self.menuDelay = 0
         self.nextOption = None
 
-    def changeMenu(self, option, delay=False, subMenu=False):
-        if subMenu:
-            self.prevMenu = self.type
+    def changeMenu(self, option, delay=False):
             
         if delay:
             self.menuDelay = SECOND
@@ -1643,46 +1758,98 @@ class Menu:
             self.type = option
 
     def goBack(self):
-        self.type = self.prevMenu
+        if self.type != None and self.type != menus.PAUSE:
+            self.type = menus.prevMenus[self.type]
 
     def draw(self):
         global run, GAMESTATE
         if self.type != None:
             screen.blit(self.bg)
-        textList, options = [], []
+        textList, options, images = [], [], []
 
         if self.type == menus.PAUSE:
+
             text, rect = drawText('Paused', font2_xl, italic=True)
             rect.midtop = (WIDTH/2, 20)
             textList.append([text, rect])
 
             text, rect = drawText('Resume', font2_l)
             rect.midtop = (WIDTH/2, 120)
-            options.append([text, rect])
+            options.append([text, rect, optTypes.FUNCTION])
 
             text, rect = drawText('Retry', font2_l)
             rect.midtop = (WIDTH/2, 190)
-            options.append([text, rect])
+            options.append([text, rect, optTypes.ENTER, menus.RETRY, False])
 
             text, rect = drawText('Options', font2_l)
             rect.midtop = (WIDTH/2, 260)
+            options.append([text, rect, optTypes.ENTER, menus.OPTION, False])
+
+            text, rect = drawText('Return to Main Menu', font2_l, color=(255,0,0))
+            rect.midtop = (WIDTH/2, 330)
             options.append([text, rect])
 
             text, rect = drawText('Quit', font2_l, color=(255,0,0))
             rect.midtop = (WIDTH/2, 400)
-            options.append([text, rect])
+            options.append([text, rect, optTypes.QUIT])
 
         elif self.type == menus.OPTION:
-            pass
+            
+            text, rect = drawText('Options', font2_xl, italic=True)
+            rect.midtop = (WIDTH/2, 20)
+            textList.append([text, rect])
+
+            text, rect = drawText(f'Fullscreen - {isOn(settings.fullscreen)}', font2_l)
+            rect.midtop = (WIDTH/2, 120)
+            options.append([text, rect, optTypes.TOGGLE, 0])
+
+            text, rect = drawText(f'Volume...', font2_l)
+            rect.midtop = (WIDTH/2, 190)
+            options.append([text, rect, optTypes.ENTER, menus.VOLUME, False])
+            
+            text, rect = drawText(f'Controls...', font2_l)
+            rect.midtop = (WIDTH/2, 260)
+            options.append([text, rect, optTypes.ENTER, menus.CONTROL, False])
+
+            text, rect = drawText(f'Brightness - %{int(settings.brightness)}', font2_l)
+            rect.midtop = (WIDTH/2, 330)
+            options.append([text, rect, optTypes.INCREMENT, 1])
+
+            text, rect = drawText('Back', font2_l, color=(255,0,0))
+            rect.midtop = (WIDTH/2, 400)
+            options.append([text, rect, optTypes.BACK])
+
+        elif self.type == menus.VOLUME:
+
+            text, rect = drawText('Volume', font2_xl, italic=True)
+            rect.midtop = (WIDTH/2, 20)
+            textList.append([text, rect])
+
+            text, rect = drawText(f'Master Volume: %{int(settings.volume)}', font2_l)
+            rect.midtop = (WIDTH/2, 190)
+            options.append([text, rect, optTypes.INCREMENT, 2])
+
+            text, rect = drawText(f'Music Volume: %{int(settings.mus_volume)}', font2_l)
+            rect.midtop = (WIDTH/2, 260)
+            options.append([text, rect, optTypes.INCREMENT, 3])
+
+            text, rect = drawText(f'SFX Volume: %{int(settings.sfx_volume)}', font2_l)
+            rect.midtop = (WIDTH/2, 330)
+            options.append([text, rect, optTypes.INCREMENT, 4])
+
+            text, rect = drawText('Back', font2_l, color=(255,0,0))
+            rect.midtop = (WIDTH/2, 400)
+            options.append([text, rect, optTypes.BACK])
 
         elif self.type == menus.RETRY:
+
             text, rect = drawText('Paused', font2_xl, italic=True)
             rect.midtop = (WIDTH/2, 20)
             textList.append([text, rect])
 
             text, rect = drawText('Retry from', font2_l)
             rect.midtop = (WIDTH/2, 120)
-            options.append([text, rect])
+            options.append([text, rect, optTypes.FUNCTION])
 
             text, rect = drawText('last checkpoint', font2_l)
             rect.midtop = (WIDTH/2, 160)
@@ -1690,7 +1857,7 @@ class Menu:
 
             text, rect = drawText('Restart whole', font2_l)
             rect.midtop = (WIDTH/2, 240)
-            options.append([text, rect])
+            options.append([text, rect, optTypes.FUNCTION])
 
             text, rect = drawText('level', font2_l)
             rect.midtop = (WIDTH/2, 280)
@@ -1698,7 +1865,7 @@ class Menu:
 
             text, rect = drawText('Nevermind', font2_l, color=(255,0,0))
             rect.midtop = (WIDTH/2, 400)
-            options.append([text, rect])
+            options.append([text, rect, optTypes.BACK])
 
         maxOptions = len(options)
 
@@ -1706,68 +1873,147 @@ class Menu:
             self.cursor = 0
             self.prevType = self.type
 
-
-        if self.menuDelay == 0:
+        if self.menuDelay == 0 and self.type != None:
             if keyPress_single(pygame.K_UP):
                 self.cursor -= 1
+                snd.menuSelect.play()
             elif keyPress_single(pygame.K_DOWN):
                 self.cursor += 1
+                snd.menuSelect.play()
 
         if self.cursor < 0:
             self.cursor = maxOptions-1
         if self.cursor > maxOptions-1:
             self.cursor = 0
 
-        if (keyPress_single(pygame.K_RETURN) or keyPress_single(pygame.K_z)) and self.menuDelay == 0:
-            match self.cursor:
-                case 0:
+        try:
+            optionType = options[self.cursor][2]
+        except IndexError:
+            optionType = None
 
-                    if self.type == menus.PAUSE:
-                        GAMESTATE = states.PLAYING
-                        self.changeMenu(None)
-                        self.prevMenu = None
+        selected = False
 
-                    elif self.type == menus.RETRY:
+        if optionType == optTypes.INCREMENT:
+            selected = keyPress_single(pygame.K_LEFT) or keyPress_single(pygame.K_RIGHT) or keyPress_single(pygame.K_RETURN) or keyPress_single(pygame.K_z)
+            if selected:
+                snd.button.play()
+        else:
+            selected = keyPress_single(pygame.K_RETURN) or keyPress_single(pygame.K_z)
+            if selected:
+                if optionType != None:
+                    snd.menuEnter.play()
+                else:
+                    selected = False
+                    if self.type != None:
+                        snd.fail.stop()
+                        snd.fail.play()
+
+        if selected and self.menuDelay == 0:
+            option = options[self.cursor]
+            match optionType:
+
+                case optTypes.ENTER:
+
+                    self.changeMenu(option[3], delay=option[4])
+
+                case optTypes.INCREMENT:
+
+                    if keyPress_single(pygame.K_LEFT):
+                        inc = -10
+                    elif keyPress_single(pygame.K_RIGHT) or keyPress_single(pygame.K_RETURN) or keyPress_single(pygame.K_z):
+                        inc = 10
+
+                    if option[3] == 1:
+                        tempVal = settings.brightness
+                    elif option[3] == 2:
+                        tempVal = settings.volume
+                    elif option[3] == 3:
+                        tempVal = settings.mus_volume
+                    elif option[3] == 4:
+                        tempVal = settings.sfx_volume
+
+                    tempVal += inc
+
+                    if tempVal < 0:
+                        tempVal = 100
+                    elif tempVal > 100:
+                        tempVal = 0
+
+                    if option[3] == 1:
+                        settings.brightness = tempVal
+                        brightness.surf.set_alpha(204-(settings.brightness/100*255*0.8))
+                    elif option[3] == 2:
+                        settings.volume = tempVal
+                    elif option[3] == 3:
+                        settings.mus_volume = tempVal
+                    elif option[3] == 4:
+                        settings.sfx_volume = tempVal
+
+                    setVolume()
+
+                case optTypes.BACK:
+
+                    self.goBack()
+
+                case optTypes.QUIT:
+
+                    run = False
+
+                case optTypes.TOGGLE:
+
+                    if option[3] == 0:
+                        if settings.fullscreen:
+                            settings.fullscreen = False
+                        else:
+                            settings.fullscreen = True
+                        pygame.display.toggle_fullscreen()
+
+                case optTypes.FUNCTION:
+
+                    c, m = self.cursor, self.type
+
+                    if c == 0 and m == menus.RETRY:
+
                         for player in playerList:
                             player.die('reset')
+                            player.won = False
                         self.changeMenu(None)
                         GAMESTATE = states.PLAYING
-                case 1:
 
-                    if self.type == menus.PAUSE:
-                        self.changeMenu(menus.RETRY)
+                    elif c == 1 and m == menus.RETRY:
 
-                    elif self.type == menus.RETRY:
                         for player in playerList:
                             player.lastCheckpoint = currentMap.spawnPos
                             player.timer = 0
                             player.coins = 0
                             player.die('reset')
+                            player.won = False
                         self.changeMenu(None)
                         GAMESTATE = states.PLAYING
 
-                case 2:
+                    elif c == 0 and m == menus.PAUSE:
 
-                    if self.type == menus.PAUSE:
-                        self.changeMenu(menus.OPTION)
-
-                    elif self.type == menus.RETRY:
-                        self.goBack()
-
-                case 3:
-
-                    if self.type == menus.PAUSE:
-                        run = False
+                        GAMESTATE = states.PLAYING
+                        self.changeMenu(None)
 
 
         if keyPress_single(pygame.K_ESCAPE) or keyPress_single(pygame.K_x):
             self.goBack()
+            if not(self.type == None or self.type == menus.PAUSE):
+                snd.menuBack.play()
 
         if self.type != None and len(options) > 0 and not(int(self.menuDelay/6)%2):
             cursor_rect = pygame.Rect(0,0,50,40)
             cursor_rect.centery = options[self.cursor][1].centery
             cursor_rect.right = options[self.cursor][1].left - 10 - math.sin(pygame.time.get_ticks()/200)*4
-            screen.blit(img_cursor, cursor_rect)
+            if optionType == optTypes.INCREMENT:
+                pinsor_rect = pygame.Rect(0,0,50,40)
+                pinsor_rect.centery = options[self.cursor][1].centery
+                pinsor_rect.left = options[self.cursor][1].right + 10 + math.sin(pygame.time.get_ticks()/200)*4
+                screen.blit(img_pinsor, cursor_rect)
+                screen.blit(pygame.transform.flip(img_pinsor, True, False), pinsor_rect)
+            else:
+                screen.blit(img_cursor, cursor_rect)
 
         for text in textList + options:
             screen.blit(text[0], text[1])
@@ -1807,8 +2053,10 @@ def getNearbyObjects(object):
     objects = currentMap.objects + currentMap.doors + currentMap.buttons + currentMap.coins + currentMap.enemies
     if isinstance(object, Player):
         xMin, xMax, yMin, yMax = -object.cameraPos[0], CAM_WIDTH-object.cameraPos[0], -object.cameraPos[1], CAM_HEIGHT-object.cameraPos[1]
-    if isinstance(object, pygame.Rect) or isinstance(object, pygame.FRect):
+    elif isinstance(object, pygame.Rect) or isinstance(object, pygame.FRect):
         xMin, xMax, yMin, yMax =  math.floor(object.left-TILESIZE), math.ceil(object.right+TILESIZE), math.floor(object.top-TILESIZE), math.ceil(object.bottom+TILESIZE)
+    else:
+        xMin, xMax, yMin, yMax =  math.floor(object.rect.left-TILESIZE), math.ceil(object.rect.right+TILESIZE), math.floor(object.rect.top-TILESIZE), math.ceil(object.rect.bottom+TILESIZE)
 
     for obj in objects:
         if xMin <= obj.rect.right and xMax >= obj.rect.left and yMin <= obj.rect.bottom and yMax >= obj.rect.top:
@@ -1816,15 +2064,15 @@ def getNearbyObjects(object):
 
     return nearbyObjects
 
-def getPlayerRect(player, offsets):
+def getPlayerRect(player, offsets=(0,0)):
     global currentMap
     return (round(player.rect[0]-offsets[0]+(CAM_WIDTH/2-20), 2), round(player.rect[1]-offsets[1]+(CAM_HEIGHT/2-20), 2), player.rect[2], player.rect[3])
 
-def drawText(textStr, font=font, color=(255,255,255), bold=False, italic=False):
+def drawText(textStr, font=font, color=(255,255,255), bold=False, italic=False, antialias=False):
     tempFont = font
     tempFont.bold = bold
     tempFont.italic = italic
-    text = tempFont.render(textStr, False, color)
+    text = tempFont.render(textStr, antialias, color)
     text_rect = text.get_rect()
     return text, text_rect
 
@@ -1842,14 +2090,6 @@ def drawCamera():
     elif players == 4:
         for player in range(len(playerList)):
             screen.blit(pygame.transform.scale(playerList[player].camera, (WIDTH*0.5, HEIGHT*0.5)), dest=(WIDTH/2*(player%2), HEIGHT/2*math.floor(player/2)))
-
-
-def checkKeypress(keyList):
-    keys = pygame.key.get_pressed()
-    requestedKeys = []
-    for key in keyList:
-        requestedKeys.append(keys[key])
-    return requestedKeys
 
 def keyPress(key):
     keys = pygame.key.get_pressed()
@@ -1879,7 +2119,7 @@ def update():
 
         for player in playerList:
             player.prevPos = player.rect
-            if (player.won or player.deathType or player.fadeTime < 1):
+            if (player.won or player.deathType):
                 canPause = False
 
         if len(playerList) > 1:
@@ -1888,22 +2128,23 @@ def update():
         if keyPress_single(pygame.K_ESCAPE) and canPause and (menu.type == None or menu.type == menus.PAUSE):
             if GAMESTATE == states.PLAYING:
                 GAMESTATE = states.PAUSED
-                menu.prevMenu = menus.PAUSE
+                menu.changeMenu(menus.PAUSE)
             elif GAMESTATE == states.PAUSED:
                 GAMESTATE = states.PLAYING
-                menu.prevMenu = None
+                menu.changeMenu(None)
 
         if not canPause and menu.type != None:
-            menu.prevMenu = None
+            menu.changeMenu(None)
 
         drawCamera()
 
     menu.draw()
 
-    fade()
-    screen.blit(fadeLayer)
+    fadeLayer.update()
 
     prevKeys = pygame.key.get_pressed()
+
+    screen.blit(brightness.surf)
 
     screen2 = pygame.transform.scale(screen, display.get_size())
 
@@ -1913,12 +2154,14 @@ def update():
 
 currentMap = Map('assets/levels/lv1')
 
+setVolume()
+
 playerList = []
-#controls: up, left, down, right
-P1 = Player([pygame.K_w, pygame.K_a, pygame.K_s, pygame.K_d], 'soday')
-P2 = Player([pygame.K_UP, pygame.K_LEFT, pygame.K_DOWN, pygame.K_RIGHT], 'donnie')
-P3 = Player([pygame.K_t, pygame.K_f, pygame.K_g, pygame.K_h], 'soday')
-P4 = Player([pygame.K_i, pygame.K_j, pygame.K_k, pygame.K_l], 'soday')
+#controls: up, left, down, right, select, cancel, ability
+P1 = Player([pygame.K_UP, pygame.K_LEFT, pygame.K_DOWN, pygame.K_RIGHT, pygame.K_z, pygame.K_x, pygame.K_c], skins.SODA)
+P2 = Player([pygame.K_t, pygame.K_f, pygame.K_g, pygame.K_h, pygame.K_a, pygame.K_s, pygame.K_d], skins.DONNIE)
+P3 = Player([pygame.K_p, pygame.K_l, pygame.K_SEMICOLON, pygame.K_QUOTEDBL, pygame.K_y, pygame.K_u, pygame.K_i], skins.SODA)
+#P4 = Player([pygame.K_i, pygame.K_j, pygame.K_k, pygame.K_l], skins.SODA)
 
 def setPlayerList(players):
     global playerList
@@ -1928,13 +2171,13 @@ def setPlayerList(players):
         print(f'invalid player amount: {players}')
         return
     playerList = []
-    if PLAYERS >= 1:
+    if PLAYERS >= 1 and MAXPLAYERS >= 1:
         playerList.append(P1)
-    if PLAYERS >= 2:
+    if PLAYERS >= 2 and MAXPLAYERS >= 2:
         playerList.append(P2)
-    if PLAYERS >= 3:
+    if PLAYERS >= 3 and MAXPLAYERS >= 3:
         playerList.append(P3)
-    if PLAYERS >= 4:
+    if PLAYERS >= 4 and MAXPLAYERS >= 4:
         playerList.append(P4)
 
 setPlayerList(PLAYERS)
