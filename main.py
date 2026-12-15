@@ -69,7 +69,7 @@ img_flag = loadimg('assets/flags.png')
 img_rock = loadimg('assets/tilesets/rock.png')
 img_grass = loadimg('assets/tilesets/grass.png')
 img_coin = loadimg('assets/collectables.png')
-img_extra = loadimg('assets/tiled/tiled_objects.png')
+img_extra = loadimg('assets/tilesets/objects.png')
 
 img_cursor = loadimg('assets/cursor.png')
 img_pinsor = loadimg('assets/cursor2.png')
