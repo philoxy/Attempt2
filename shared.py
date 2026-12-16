@@ -12,6 +12,8 @@ CLEARMUS = 0
 GROUNDPOUND_BOUNCE = 0 #does not work
 GROUNDPOUND_PREVENTCROUCH = 0 #does not work
 
+FPS = 60
+
 pygame.mixer.init()
 pygame.font.init()
 screen = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)

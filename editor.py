@@ -11,6 +11,7 @@ img_eye = pygame.transform.scale_by(img_eye, 2)
 img_eye_shut = pygame.transform.scale_by(img_eye_shut, 2)
 
 img_tools = loadimg('assets/ui/brushes.png')
+img_tools = pygame.transform.scale_by(img_tools, 2)
 
 def keyPress(key):
     keys = pygame.key.get_pressed()
@@ -38,17 +39,32 @@ dir = f'{editorDir}{world}/{mapname}.map'
 
 ui = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
 
+class popups:
+    INFO = 1
+    OPEN = 2
+    SAVEAS = 3
+    EXIT = 4
+
 zoom = 1
 mouseScroll = 0
 mouseLift = 0
 placable = False
 drawing = False
+popup = None
+recentKey = None
+recentLetter = ""
 
 class tools:
+    SPACER = -1
     BRUSH = 0
     ERASER = 1
+    SAVE = 2
+    LOAD = 3
+    INFO = 4
 
 tool = tools.BRUSH
+
+toolFunctions = [tools.SAVE, tools.SPACER]
 
 undoStates = [[], []]
 MAX_UNDO_STATES = 20
@@ -81,9 +97,9 @@ class tileTab:
         self.bg.fill((0,0,0,0))
         self.selected = pygame.Surface((50, 50))
         self.selected.fill((140,140,140))
-        self.tab = pygame.Surface((120, 35), pygame.SRCALPHA)
-        pygame.draw.rect(self.tab, (50,50,50), (0,0,120,35), border_radius=10)
-        pygame.draw.rect(self.tab, (50,50,50), (0, 25, 120, 10))
+        self.tab = pygame.Surface((140, 35), pygame.SRCALPHA)
+        pygame.draw.rect(self.tab, (50,50,50), (0,0,self.tab.get_width(),35), border_radius=10)
+        pygame.draw.rect(self.tab, (50,50,50), (0, 25, self.tab.get_width(), 10))
         self.tabTexts = ["Rock", "Grass", "Objects", "Enemies"]
 
     def select(self, pos, tile):
@@ -109,20 +125,23 @@ class tileTab:
         elif selectedLayer == 2:
             tempTilesets = [2]
             self.selectedTileset = 2
+        elif selectedLayer == 3:
+            tempTilesets = [3]
+            self.selectedTileset = 3
 
         tabCount = 0
         for tab in tempTilesets:
             yOffset = 0
             if tab == self.selectedTileset:
                 yOffset = -5
-            pos = (20+140*tabCount, HEIGHT-120-30+yOffset)
+            pos = (20+(self.tab.get_width()+10)*tabCount, HEIGHT-120-30+yOffset)
             tempTab = copy.copy(self.tab)
             if tab == self.selectedTileset:
                 tempTab.fill((50,50,50,150), special_flags=pygame.BLEND_RGBA_MULT)
             text, rect = drawText(self.tabTexts[tab], font=font)
             rect.topleft = (5, 5)
             tempTab.blit(text, rect)
-            tempTab.blit(tilesets[tab], area=(0,0,40,40), dest=(120-40-5, 5))
+            tempTab.blit(tilesets[tab], area=(0,0,40,40), dest=(tempTab.get_width()-40-5, 5))
             self.bg.blit(tempTab, dest=pos)
             if touchingSprite(self.bg) and pygame.mouse.get_just_pressed()[0] and not newTab:
                 self.selectedTileset = tab
@@ -145,9 +164,9 @@ class tileTab:
             tile += 1
             if tile > TILES_MAX_WIDTH*2*self.page+offset:
                 pos = pygame.math.Vector2(((getTrueTile(tile)-1)%TILES_MAX_WIDTH)*55+25, int((getTrueTile(tile)-1-TILES_MAX_WIDTH*2*self.page)/TILES_MAX_WIDTH)*60+10 + HEIGHT-120)
-                self.bg.blit(getTile(tile), dest=pos)
                 if selectedTile == tile:
                     self.bg.blit(self.selected, dest=(pos.x-5, pos.y-5))
+                self.bg.blit(getTile(tile), dest=pos)
                 self.select(pos, tile)
 
         surface.blit(self.bg)
@@ -179,6 +198,7 @@ class visibilityToggle:
 
         if self.textClickRect.collidepoint(pygame.mouse.get_pos()) and pygame.mouse.get_just_pressed()[0]:
             selectedLayer = self.layer
+            snd.menuBack.play()
 
         if self.layer == selectedLayer:
             tempRect = (160-self.textClickRect.width, 0, self.textClickRect.width, 20)
@@ -192,26 +212,114 @@ class Toolbar:
     def __init__(self, toolList, pos):
         self.tools = toolList
         self.pos = pygame.math.Vector2(pos)
-        self.surf = pygame.Surface((60+10+30*len(self.tools), 40), pygame.SRCALPHA)
+        null, rect = drawText("Tools", font=font)
+        self.surf = pygame.Surface((rect.width+20+10+50*len(self.tools), 60), pygame.SRCALPHA)
         self.surf.fill((0,0,0))
 
     def draw(self, surface):
-        global tool
+        global tool, toolFunctions
         self.surf.fill((0,0,0))
-        text, rect = drawText("Tools", font=font_s)
-        rect.topleft = (10, 10)
+        text, rect = drawText("Tools", font=font)
+        rect.midleft = (10, 30)
+        textWidth = rect.width+20
         self.surf.blit(text, rect)
         for index, tooly in enumerate(self.tools):
-            tempRect = pygame.Rect(60+10+30*index, 10, 20, 20)
-            if tempRect.collidepoint(pygame.mouse.get_pos()) and pygame.mouse.get_pressed()[0]:
-                tool = tooly
+            tempRect = pygame.Rect(textWidth+10+50*index, 10, 40, 40)
+            if tempRect.collidepoint(pygame.mouse.get_pos()) and pygame.mouse.get_just_pressed()[0]:
+                if not tooly in toolFunctions:
+                    tool = tooly
+                    snd.tally.play()
+                else:
+                    doFunc(tooly)
+                
             if tool == tooly:
-                pygame.draw.rect(self.surf, (140, 140, 140), (60+10+30*index-2, 8, 24, 24))
-            self.surf.blit(img_tools, dest=(60+10+30*index, 10), area=(20*tooly, 0, 20, 20))
+                pygame.draw.rect(self.surf, (140, 140, 140), (textWidth+10+50*index-2, 8, 44, 44))
+            self.surf.blit(img_tools, dest=(textWidth+10+50*index, 10), area=(40*tooly, 0, 40, 40))
         surface.blit(self.surf, dest=self.pos)
 
+toolbar = Toolbar([tools.BRUSH, tools.ERASER, tools.SPACER, tools.SAVE], (0,0))
 
-toolbar = Toolbar([tools.BRUSH, tools.ERASER], (0,0))
+def doFunc(tool):
+    global tools, dir
+    playSnd = True
+    if tool == tools.SAVE:
+        save(dir)
+        playSnd = False
+    else:
+        playSnd = False
+
+    if playSnd:
+        snd.tally.play()
+
+def save(path):
+    global mapdata, info
+    data = {
+            "info":{
+                "mus_artist":info.mus_artist,
+                "mus_title":info.mus_title,
+                "lvl_name":info.lvl_name,
+                "lvl_author":info.lvl_author
+            },
+            "data":{
+                "background":mapdata.bg,
+                "tiles":mapdata.tiles,
+                "objects":mapdata.obj,
+                "enemies":mapdata.enemy
+            }
+        }
+    data = json.dumps(data, indent=4)
+    with open(path, 'w') as file:
+        file.write(data)
+    snd.menuEnter.play()
+
+untypable = [pygame.K_BACKSPACE, pygame.K_RETURN, pygame.K_TAB, pygame.K_CLEAR, pygame.K_RETURN, pygame.K_PAUSE, pygame.K_ESCAPE, pygame.K_DELETE, pygame.K_BACKQUOTE, pygame.K_EURO]
+
+class textInput:
+    def __init__(self, rect, font=font):
+        self.font = font_l
+        self.text = ""
+        self.rect = pygame.Rect(rect)
+        self.selected = True
+        self.surf = pygame.Surface((self.rect.width, self.rect.height), pygame.SRCALPHA)
+        self.timer = 0
+
+    def input(self, var):
+        global recentKey, recentLetter
+        if recentKey == pygame.K_BACKSPACE:
+            self.text = self.text[:-1]
+            self.timer = 0
+        if recentKey and not recentKey in untypable and (not pygame.key.get_mods() & pygame.KMOD_CTRL and not pygame.key.get_mods() & pygame.KMOD_META and not pygame.key.get_mods() & pygame.KMOD_ALT):
+            self.text += recentLetter
+            self.timer = 0
+        if recentKey == pygame.K_RETURN:
+            return self.text
+            self.timer = 0
+            snd.menuEnter.play()
+        return var
+    def update(self, surface, var):
+        textInput = var
+        if pygame.mouse.get_just_pressed()[0]:
+            self.selected = self.rect.collidepoint(pygame.mouse.get_pos())
+            self.timer = 0
+        self.surf.fill((200,200,255))
+
+        text, rect = drawText(self.text, font=self.font)
+        if rect.width < self.surf.get_width()-20:
+            rect.midleft = (10, self.surf.get_height()/2)
+        else:
+            rect.midright = (self.surf.get_width()-10, self.surf.get_height()/2)
+        self.surf.blit(text, rect)
+
+        if self.selected:
+            textInput = self.input(var)
+            if self.timer%2<1:
+                pygame.draw.line(self.surf, (255,255,255), (rect.right, 10), (rect.right, self.rect.height-10), 2)
+
+        self.timer += 1/FPS*2
+        surface.blit(self.surf, dest=self.rect)
+        return textInput
+
+loadFile = textInput((WIDTH/2-100,200,200,60))
 
 def getTilesets(tileset):
     global tilesets
@@ -331,32 +439,33 @@ def drawMap(surface):
     surface.blit(tempMap, dest=cameraPos)
 
 def moveMap():
-    global cameraPos
-    if keyPress(pygame.K_w):
-        cameraPos.y += 5
-    if keyPress(pygame.K_a):
-        cameraPos.x += 5
-    if keyPress(pygame.K_s):
-        cameraPos.y -= 5
-    if keyPress(pygame.K_d):
-        cameraPos.x -= 5
+    global cameraPos, popup
+    if not pygame.key.get_mods() and not popup:
+        if keyPress(pygame.K_w):
+            cameraPos.y += 5
+        if keyPress(pygame.K_a):
+            cameraPos.x += 5
+        if keyPress(pygame.K_s):
+            cameraPos.y -= 5
+        if keyPress(pygame.K_d):
+            cameraPos.x -= 5
 
-    if pygame.mouse.get_pressed()[1]:
-        cameraPos += pygame.math.Vector2(pygame.mouse.get_rel())
-    else:
-        pygame.mouse.get_rel()
+        if pygame.mouse.get_pressed()[1]:
+            cameraPos += pygame.math.Vector2(pygame.mouse.get_rel())
+        else:
+            pygame.mouse.get_rel()
 
-    if keyPress_single(pygame.K_RIGHT):
-        tab.page += 1
-    if keyPress_single(pygame.K_LEFT):
-        tab.page -= 1
-    if tab.page < 0:
-        tab.page = math.ceil(tab.getNumTiles()/(TILES_MAX_WIDTH*2))-1
-    if tab.page > math.ceil(tab.getNumTiles()/(TILES_MAX_WIDTH*2))-1:
-        tab.page = 0
+        if keyPress_single(pygame.K_RIGHT):
+            tab.page += 1
+        if keyPress_single(pygame.K_LEFT):
+            tab.page -= 1
+        if tab.page < 0:
+            tab.page = math.ceil(tab.getNumTiles()/(TILES_MAX_WIDTH*2))-1
+        if tab.page > math.ceil(tab.getNumTiles()/(TILES_MAX_WIDTH*2))-1:
+            tab.page = 0
 
 def placeTiles():
-    global selectedTile, nearestTile, undoStates, selectedLayer, mouseLift, placable, tool, drawing, bgToggles
+    global selectedTile, nearestTile, undoStates, selectedLayer, mouseLift, placable, tool, drawing, bgToggles, popup
     placable = True
     if nearestTile.x < 0 or nearestTile.x > len(mapdata.tiles[0])-1 or nearestTile.y < 0 or nearestTile.y > len(mapdata.tiles)-1:
         placable = False
@@ -364,6 +473,8 @@ def placeTiles():
         placable = not touchingSprite(ui)
     if placable:
         placable = not bgToggles[selectedLayer].toggled
+    if placable:
+        placable = not popup
     
     if placable:
         if pygame.mouse.get_pressed()[0]:
@@ -389,27 +500,34 @@ def placeTiles():
 
 
 def keybinds():
-    global undoStates, tool
+    global undoStates, tool, popup, dir
     mods = pygame.key.get_mods()
-    if mods & pygame.KMOD_CTRL:
+    if mods & pygame.KMOD_CTRL or mods & pygame.KMOD_META:
         if keyPress_single(pygame.K_z) and not pygame.mouse.get_pressed()[0]:
             for tile in undoStates[-2]:
                 getLayer()[int(tile[0].y)][int(tile[0].x)] = tile[1]
             undoStates.pop(-2)
             if len(undoStates) < 2:
                 undoStates.append([])
+        if keyPress_single(pygame.K_s):
+            save(dir)
     
-    if keyPress_single(pygame.K_e):
-        tool = tools.ERASER
-    if keyPress_single(pygame.K_b):
-        tool = tools.BRUSH
+    if not popup:
+        if keyPress_single(pygame.K_e):
+            tool = tools.ERASER
+        if keyPress_single(pygame.K_b):
+            tool = tools.BRUSH
+        if keyPress_single(pygame.K_i):
+            popup = popups.INFO
+    if keyPress_single(pygame.K_ESCAPE) and popup:
+        popup = None
 
 
 bgToggle, tileToggle, objToggle, enemyToggle = visibilityToggle((WIDTH-180+10, 10), "Background", 0), visibilityToggle((WIDTH-180+10, 50), "Tiles", 1), visibilityToggle((WIDTH-180+10, 90), "Objects", 2), visibilityToggle((WIDTH-180+10, 130), "Enemies", 3)
 bgToggles = [bgToggle, tileToggle, objToggle, enemyToggle]
 
 def drawLayerToggle(surface):
-    global bgToggles
+    global bgToggles, popup
     pygame.draw.rect(surface, (150,150,150), (WIDTH-180, 0, 180, 170))
     pygame.draw.rect(surface, (50,50,50), (WIDTH-180, -4, 184, 174), 4)
 
@@ -422,10 +540,13 @@ def drawUI(surface):
     drawLayerToggle(ui)
     toolbar.draw(ui)
 
+    if popup == popups.INFO:
+        info.lvl_name = loadFile.update(ui, info.lvl_name)
+
     surface.blit(ui)
 
-def update(surf, scroll, mouselift):
-    global prevKeys, mouseScroll, zoom, mouseLift
+def update(surf, scroll, mouselift, recentkey, unicode):
+    global prevKeys, mouseScroll, zoom, mouseLift, recentKey, recentLetter
     surf.fill((255,255,255))
     editing = True
     moveMap()
@@ -444,5 +565,7 @@ def update(surf, scroll, mouselift):
     zoom = pygame.math.clamp(zoom, 0.4, 2)
 
     mouseLift = mouselift
+    recentKey = recentkey
+    recentLetter = unicode
 
     return editing

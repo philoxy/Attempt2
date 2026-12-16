@@ -9,7 +9,6 @@ from shared import *
 prevKeys = [False for _ in range(len(pygame.key.get_pressed()))]
 
 TILESIZE = 40 #do NOT change
-FPS = 60
 OPAQUE = 255 #opaque
 TRANSPARENT = 0 #transparent
 PLAYERS = 1
@@ -70,12 +69,13 @@ img_rock = loadimg('assets/tilesets/rock.png')
 img_grass = loadimg('assets/tilesets/grass.png')
 img_coin = loadimg('assets/collectables.png')
 img_extra = loadimg('assets/tilesets/objects.png')
+img_enemy = loadimg('assets/tilesets/enemies.png')
 
 img_cursor = loadimg('assets/cursor.png')
 img_pinsor = loadimg('assets/cursor2.png')
 img_note = loadimg('assets/note.png')
 
-editor.getTilesets([img_rock, img_grass, img_extra])
+editor.getTilesets([img_rock, img_grass, img_extra, img_enemy])
 
 def setVolume():
     for sound in vars(snd).values():
@@ -2043,7 +2043,7 @@ def keyPress_single(key):
     return press
 
 def update():
-    global playerList, currentMap, prevKeys, GAMESTATE, screen, fadeLayer, run, scroll, mouseLift
+    global playerList, currentMap, prevKeys, GAMESTATE, screen, fadeLayer, run, scroll, mouseLift, textbox_recentkey, textbox_recentletter
     clock.tick(FPS)
 
     screen.fill((0, 0, 0))
@@ -2080,7 +2080,7 @@ def update():
         drawCamera()
 
     elif GAMESTATE == states.EDITOR:
-        editing = editor.update(screen, scroll, mouseLift)
+        editing = editor.update(screen, scroll, mouseLift, textbox_recentkey, textbox_recentletter)
         if not editing:
             GAMESTATE = states.MENU
             menu.type = menus.TITLE
@@ -2133,10 +2133,13 @@ run = True
 
 scroll = -1
 mouseLift = 0
+textbox_recentkey = False
+textbox_recentletter = ""
 
 while run:
     mouseLift = -1
     scroll = 0
+    textbox_recentkey = False
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             run = False
@@ -2144,4 +2147,7 @@ while run:
             scroll = event.y
         if event.type == pygame.MOUSEBUTTONUP:
             mouseLift = event.button
+        if event.type == pygame.KEYDOWN:
+            textbox_recentkey = event.key
+            textbox_recentletter = event.unicode
     update()
