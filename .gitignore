@@ -2,3 +2,4 @@
 *.png~
 *.kra
 __pycache__
+__pycache__/*
