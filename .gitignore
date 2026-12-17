@@ -1,5 +1,5 @@
 *.DS_Store
 *.png~
 *.kra
-__pycache__
+__pycache__/
 __pycache__/*
