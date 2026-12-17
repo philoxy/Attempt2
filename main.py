@@ -8,24 +8,6 @@ from shared import *
 
 prevKeys = [False for _ in range(len(pygame.key.get_pressed()))]
 
-TILESIZE = 40 #do NOT change
-OPAQUE = 255 #opaque
-TRANSPARENT = 0 #transparent
-PLAYERS = 1
-MAXPLAYERS = 2
-CAM_SMOOTH = 0.2
-
-SECOND = 60
-MINUTE = 3600
-
-class states:
-    PLAYING = 0
-    PAUSED = 1
-    MENU = 2
-    EDITOR = 3
-
-GAMESTATE = states.EDITOR
-
 class menus:
     PAUSE = 0
     OPTION = 1
@@ -34,15 +16,6 @@ class menus:
     CONTROL = 4
     TITLE = 5
     prevMenus = [None, PAUSE, PAUSE, OPTION, OPTION, TITLE]
-
-with open('settings.txt', 'r') as settingsFile:
-    settingsLines = settingsFile.read().split('\n')
-class settings:
-    fullscreen = bool(int(settingsLines[0]))
-    brightness = int(settingsLines[1])
-    volume = int(settingsLines[2])
-    mus_volume = int(settingsLines[3])
-    sfx_volume = int(settingsLines[4])
 
 class optTypes:
     ENTER = 0
@@ -76,16 +49,6 @@ img_pinsor = loadimg('assets/cursor2.png')
 img_note = loadimg('assets/note.png')
 
 editor.getTilesets([img_rock, img_grass, img_extra, img_enemy])
-
-def setVolume():
-    for sound in vars(snd).values():
-        if isinstance(sound, pygame.mixer.Sound):
-            sound.set_volume(settings.sfx_volume/100*settings.volume/100)
-
-    snd.twinkle.set_volume(0.8*settings.sfx_volume/100*settings.volume/100)
-    snd.spike.set_volume(0.8*settings.sfx_volume/100*settings.volume/100)
-    snd.register.set_volume(0.8*settings.sfx_volume/100*settings.volume/100)
-    currentMap.mus.set_volume(settings.mus_volume/100*settings.volume/100)
 
 def ease(t):
     return 1 - ((1 - t) ** 3)
@@ -755,7 +718,9 @@ class Tile:
         self.bg = not collide
 
 class Map:
-    def __init__(self, folder):
+    def __init__(self):
+        self.path = None
+    def changeMap(self, folder):
         self.path = folder
         self.grav = 1
         self.maxHP = 3
@@ -778,9 +743,9 @@ class Map:
         self.loadObjects()
         self.loadEnemies()
         self.bgmap, a, self.bgmapsurf = self.draw(self.bgmap, False)
-        self.bgmapsurf.fill((128,128,128), special_flags=pygame.BLEND_RGB_MULT)
+        self.bgmapsurf.fill(BGCOL, special_flags=pygame.BLEND_RGB_MULT)
 
-        self.mus.play(loops=-1)
+        #self.mus.play(loops=-1)
 
     def loadObjects(self):
         tempObjects = self.objects
@@ -1021,10 +986,9 @@ class Map:
                 if isinstance(object, Collectable):
                     object.collide(player)
 
-
 class Player:
     def __init__(self, controls, char):
-        self.lastCheckpoint = (currentMap.spawnPos[0], currentMap.spawnPos[1]-TILESIZE)
+        self.lastCheckpoint = (0, 0)
         self.spawnPoint = self.lastCheckpoint
         self.checkpoint = None
         self.fadeLayer = fadelayer()
@@ -1073,7 +1037,7 @@ class Player:
         self.deathType = ''
         self.scoreBonuses = [0, 0, 0, 0] #time, collectables, secret exit, perfect
         self.canMove = True
-        self.health = currentMap.maxHP
+        self.health = 3
         self.invuln = 0
 
     def debug_drawRect(self):
@@ -2044,11 +2008,13 @@ def keyPress_single(key):
 
 def update():
     global playerList, currentMap, prevKeys, GAMESTATE, screen, fadeLayer, run, scroll, mouseLift, textbox_recentkey, textbox_recentletter
+    
     clock.tick(FPS)
 
     screen.fill((0, 0, 0))
 
-    if GAMESTATE == states.PLAYING or GAMESTATE == states.PAUSED:
+
+    if (GAMESTATE == states.PLAYING or GAMESTATE == states.PAUSED) and currentMap.path != None:
 
         for player in playerList:
             player.update()
@@ -2099,16 +2065,12 @@ def update():
 
     pygame.display.flip()
 
-currentMap = Map('assets/levels/lv1')
-
-setVolume()
-
 playerList = []
 #controls: up, left, down, right, select, cancel, ability
 P1 = Player([pygame.K_UP, pygame.K_LEFT, pygame.K_DOWN, pygame.K_RIGHT, pygame.K_z, pygame.K_x, pygame.K_c], skins.SODA)
 P2 = Player([pygame.K_t, pygame.K_f, pygame.K_g, pygame.K_h, pygame.K_a, pygame.K_s, pygame.K_d], skins.DONNIE)
 P3 = Player([pygame.K_p, pygame.K_l, pygame.K_SEMICOLON, pygame.K_QUOTEDBL, pygame.K_y, pygame.K_u, pygame.K_i], skins.SODA)
-#P4 = Player([pygame.K_i, pygame.K_j, pygame.K_k, pygame.K_l], skins.SODA)
+P4 = Player([pygame.K_i, pygame.K_j, pygame.K_k, pygame.K_l], skins.SODA)
 
 def setPlayerList(players):
     global playerList
@@ -2129,6 +2091,19 @@ def setPlayerList(players):
 
 setPlayerList(PLAYERS)
 
+def loadLevel(path):
+    global playerList, currentMap
+    currentMap.changeMap(path)
+    for player in playerList:
+        player.lastCheckpoint = (currentMap.spawnPos[0], currentMap.spawnPos[1]-TILESIZE)
+        player.health = currentMap.maxHP
+        player.spawnPoint = player.lastCheckpoint
+        player.reset()
+
+currentMap = Map()
+loadLevel('assets/levels/lv1')
+
+setVolume()
 run = True
 
 scroll = -1
