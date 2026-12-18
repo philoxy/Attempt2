@@ -35,7 +35,7 @@ visibleLayers = [False, True, False, False]
 
 editorDir = 'assets/editor/'
 world = 'testWorld'
-mapname = 'level1'
+mapname = 'lv1'
 dir = f'{editorDir}{world}/{mapname}/level.map'
 asset_dir = f'{editorDir}{world}/{mapname}/'
 
@@ -47,7 +47,7 @@ class popups:
     SAVEAS = 3
     EXIT = 4
 
-cameraPos = pygame.math.Vector2(0,0)
+cameraPos = pygame.Vector2(0,0)
 zoom = 1
 mouseScroll = 0
 mouseLift = 0
@@ -66,6 +66,9 @@ class tools:
     SAVE = 2
     INFO = 3
     LOAD = 4
+    PLAYTEST = 5
+
+tooltips = ["Brush (B)", "Eraser (E)", "Save (Ctrl+S)", "Level Info (I)", "Load File (Ctrl+O)"]
 
 tool = tools.BRUSH
 
@@ -173,7 +176,7 @@ class tileTab:
         for tile in range(tiles):
             tile += 1
             if tile > TILES_MAX_WIDTH*2*self.page+offset:
-                pos = pygame.math.Vector2(((getTrueTile(tile)-1)%TILES_MAX_WIDTH)*55+25, int((getTrueTile(tile)-1-TILES_MAX_WIDTH*2*self.page)/TILES_MAX_WIDTH)*60+10 + HEIGHT-120)
+                pos = pygame.Vector2(((getTrueTile(tile)-1)%TILES_MAX_WIDTH)*55+25, int((getTrueTile(tile)-1-TILES_MAX_WIDTH*2*self.page)/TILES_MAX_WIDTH)*60+10 + HEIGHT-120)
                 if selectedTile == tile:
                     self.bg.blit(self.selected, dest=(pos.x-5, pos.y-5))
                 self.bg.blit(getTile(tile), dest=pos)
@@ -186,7 +189,7 @@ tab = tileTab()
 class visibilityToggle:
     def __init__(self, pos, text, layer):
         self.toggled = False
-        self.pos = pygame.math.Vector2(pos)
+        self.pos = pygame.Vector2(pos)
         self.text = text
         self.surf = pygame.Surface((160, 30), pygame.SRCALPHA)
         self.text, self.textRect = drawText(self.text)
@@ -221,31 +224,41 @@ class visibilityToggle:
 class Toolbar:
     def __init__(self, toolList, pos):
         self.tools = toolList
-        self.pos = pygame.math.Vector2(pos)
+        self.pos = pygame.Vector2(pos)
         null, rect = drawText("Tools", font=font)
         self.surf = pygame.Surface((rect.width+20+10+50*len(self.tools), 60), pygame.SRCALPHA)
         self.surf.fill((0,0,0))
 
     def draw(self, surface):
-        global tool, toolFunctions
+        global tool, toolFunctions, toolbar, popup
         self.surf.fill((0,0,0))
         text, rect = drawText("Tools", font=font)
         rect.midleft = (10, 30)
+        hover = False
         textWidth = rect.width+20
         self.surf.blit(text, rect)
         for index, tooly in enumerate(self.tools):
             tempRect = pygame.Rect(textWidth+10+50*index, 10, 40, 40)
-            if tempRect.collidepoint(pygame.mouse.get_pos()) and pygame.mouse.get_just_pressed()[0]:
-                if not tooly in toolFunctions:
-                    tool = tooly
-                    snd.tally.play()
-                else:
-                    doFunc(tooly)
-                
             if tool == tooly:
                 pygame.draw.rect(self.surf, (140, 140, 140), (textWidth+10+50*index-2, 8, 44, 44))
             self.surf.blit(img_tools, dest=(textWidth+10+50*index, 10), area=(40*tooly, 0, 40, 40))
+            if tempRect.collidepoint(pygame.mouse.get_pos()) and popup == None:
+                if not pygame.mouse.get_pressed()[0] and tool != tooly and tooly != tools.SPACER:
+                    hover = True
+                    text, rect = drawText(f'{tooltips[tooly]}', font=font2_s, italic=True)
+                    textBG = pygame.Surface((text.get_width()+5, text.get_height()), pygame.SRCALPHA)
+                    pygame.draw.rect(textBG, (0,0,100), (0, 0, textBG.get_width(), textBG.get_height()), border_radius=3)
+                    textBG.blit(text, dest=(5, 0))
+                    rect.topleft = pygame.Vector2(pygame.mouse.get_pos())+(10, 10)
+                if pygame.mouse.get_just_pressed()[0]:
+                    if not tooly in toolFunctions:
+                        tool = tooly
+                        snd.tally.play()
+                    else:
+                        doFunc(tooly)
         surface.blit(self.surf, dest=self.pos)
+        if hover:
+            surface.blit(textBG, rect)
 
 toolbar = Toolbar([tools.BRUSH, tools.ERASER, tools.SPACER, tools.SAVE, tools.INFO], (0,0))
 
@@ -429,53 +442,65 @@ def getLayer():
     if selectedLayer == 3:
         return mapdata.enemy
     
-mapSurf = pygame.Surface((len(mapdata.tiles)*40, len(mapdata.tiles[0])*40), pygame.SRCALPHA)
+mapSurf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
 
 def drawMap(surface):
     global mapSurf, selectedTile, nearestTile, zoom, placable, visibleLayers, bgToggles
     mapSurf.fill((0,0,0,0))
 
+    tempTilesize = math.ceil(40*zoom)
+
     mapdataLayers = [mapdata.bg, mapdata.tiles, mapdata.obj, mapdata.enemy]
 
-    x, y = 0, 0
-    for column in mapdataLayers[selectedLayer]:
-        for row in column:
-            if row == 0 or bgToggles[selectedLayer].toggled:
-                pygame.draw.rect(mapSurf, (100, 100, 100), (x*40+1, y*40+1, 38, 38), round(4/zoom))
-            x += 1
-        x = 0
-        y += 1
+    draw = True
 
-    for layer in range(len(mapdataLayers)):
-        if not bgToggles[layer].toggled:
-            layer = mapdataLayers[layer]
-            x, y = 0, 0
-            for column in layer:
-                for row in column:
-                    tempTile = getTile(row)
-                    if layer == mapdata.bg:
-                        tempTile.fill(BGCOL, special_flags=pygame.BLEND_RGB_MULT)
-                    mapSurf.blit(tempTile, dest=(x*40, y*40))
-                    x += 1
-                x = 0
-                y += 1
+    if draw:
 
-        nearestTile = pygame.math.Vector2(pygame.mouse.get_pos()-cameraPos)/zoom
-        if nearestTile.x < 0:
-            nearestTile.x = -40
-        if nearestTile.y < 0:
-            nearestTile.y = -40
-        nearestTile.x = int(nearestTile.x/40)
-        nearestTile.y = int(nearestTile.y/40)
+        x, y = 0, 0
+        for column in mapdataLayers[selectedLayer]:
+            for row in column:
+                if row == 0:
+                    pos = pygame.Vector2(x*tempTilesize+cameraPos.x, y*tempTilesize+cameraPos.y)
+                    if pos.x < WIDTH and pos.x > -tempTilesize and pos.y < HEIGHT and pos.y > -tempTilesize:
+                        pygame.draw.rect(mapSurf, (100, 100, 100), (x*tempTilesize+cameraPos.x, y*tempTilesize+cameraPos.y, tempTilesize, tempTilesize), round(4/zoom))
+                x += 1
+            x = 0
+            y += 1
+
+        for layer in range(len(mapdataLayers)):
+            if not bgToggles[layer].toggled:
+                layer = mapdataLayers[layer]
+                x, y = 0, 0
+                for column in layer:
+                    for row in column:
+                        pos = pygame.Vector2(x*tempTilesize+cameraPos.x, y*tempTilesize+cameraPos.y)
+                        if pos.x < WIDTH and pos.x > -tempTilesize and pos.y < HEIGHT and pos.y > -tempTilesize:
+                            tempTile = getTile(row)
+                            if layer == mapdata.bg:
+                                tempTile.fill(BGCOL, special_flags=pygame.BLEND_RGB_MULT)
+                            mapSurf.blit(pygame.transform.scale(tempTile, (tempTilesize, tempTilesize)), dest=(x*tempTilesize, y*tempTilesize)+cameraPos)
+                        x += 1
+                    x = 0
+                    y += 1
+
+    pos = pygame.Vector2(tempTilesize+cameraPos.x, tempTilesize+cameraPos.y)
+    #print(pygame.math.clamp(int((-pos.x+1)/40), 0, len(mapdata.tiles[0])))
+    #print(pygame.math.clamp(math.ceil(WIDTH/tempTilesize+cameraPos.x), math.ceil(WIDTH/tempTilesize), ))
+
+    nearestTile = pygame.Vector2(pygame.mouse.get_pos()-cameraPos)/zoom
+    if nearestTile.x < 0:
+        nearestTile.x = -40
+    if nearestTile.y < 0:
+        nearestTile.y = -40
+    nearestTile.x = int(nearestTile.x/40)
+    nearestTile.y = int(nearestTile.y/40)
 
     if placable:
         tempTile = getTile(selectedTile)
         tempTile.set_alpha(255/2)
-        mapSurf.blit(tempTile, dest=nearestTile*40)
+        mapSurf.blit(pygame.transform.scale(tempTile, (tempTilesize, tempTilesize)), dest=nearestTile*tempTilesize+cameraPos)
 
-    tempMap = pygame.transform.scale_by(mapSurf, zoom)
-
-    surface.blit(tempMap, dest=cameraPos)
+    surface.blit(mapSurf)
 
 def moveMap():
     global cameraPos, popup
@@ -490,7 +515,7 @@ def moveMap():
             cameraPos.x -= 5
 
         if pygame.mouse.get_pressed()[1]:
-            cameraPos += pygame.math.Vector2(pygame.mouse.get_rel())
+            cameraPos += pygame.Vector2(pygame.mouse.get_rel())
         else:
             pygame.mouse.get_rel()
 
@@ -504,7 +529,7 @@ def moveMap():
             tab.page = 0
 
 def placeTiles():
-    global selectedTile, nearestTile, undoStates, selectedLayer, mouseLift, placable, tool, drawing, bgToggles, popup
+    global selectedTile, nearestTile, undoStates, selectedLayer, mouseLift, placable, tool, drawing, bgToggles, popup, canDraw
     placable = True
     if nearestTile.x < 0 or nearestTile.x > len(mapdata.tiles[0])-1 or nearestTile.y < 0 or nearestTile.y > len(mapdata.tiles)-1:
         placable = False
@@ -514,6 +539,10 @@ def placeTiles():
         placable = not bgToggles[selectedLayer].toggled
     if placable:
         placable = not popup
+    if placable:
+        placable = canDraw
+    if canDraw and touchingSprite(ui) and pygame.mouse.get_pressed()[0]:
+        canDraw = False
     
     if placable:
         if pygame.mouse.get_pressed()[0]:
@@ -530,10 +559,12 @@ def placeTiles():
             if not drawing:
                 drawing = True
 
-    if mouseLift == 1 and drawing:
-        undoStates.append([])
-        drawing = False
-        saved = False
+    if mouseLift == 1:
+        if drawing:
+            undoStates.append([])
+            drawing = False
+            saved = False
+        canDraw = True
 
     if len(undoStates) > MAX_UNDO_STATES+1:
         undoStates.pop(0)
@@ -582,7 +613,7 @@ txt_musArtist = textInput((WIDTH/2-300,580,600,60), popups.INFO, info.mus_artist
 uiTextBoxes = [txt_lvlName, txt_lvlAuthor, txt_musTitle, txt_musArtist]
 
 def drawPopups(surface):
-    global popup, popups, uiTextBoxes
+    global popup, popups, uiTextBoxes, canDraw
     if popup:
         pygame.draw.rect(surface, (170,170,170), (WIDTH/2-400, 100, 800, HEIGHT-200))
         pygame.draw.rect(surface, (120,120,120), (WIDTH/2-400, 100, 800, HEIGHT-200), 4)
@@ -592,6 +623,7 @@ def drawPopups(surface):
 
         if xbutton.collidepoint(pygame.mouse.get_pos()) and pygame.mouse.get_just_pressed()[0]:
             popup = None
+            canDraw = False
 
     else:
         for textbox in uiTextBoxes:
