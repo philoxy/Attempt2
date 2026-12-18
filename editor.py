@@ -34,7 +34,7 @@ class tabs:
 visibleLayers = [False, True, False, False]
 
 editorDir = 'assets/editor/'
-world = 'testWorld'
+world = '../levels'
 mapname = 'lv1'
 dir = f'{editorDir}{world}/{mapname}/level.map'
 asset_dir = f'{editorDir}{world}/{mapname}/'
@@ -456,36 +456,28 @@ def drawMap(surface):
 
     if draw:
 
-        x, y = 0, 0
-        for column in mapdataLayers[selectedLayer]:
-            for row in column:
-                if row == 0:
-                    pos = pygame.Vector2(x*tempTilesize+cameraPos.x, y*tempTilesize+cameraPos.y)
-                    if pos.x < WIDTH and pos.x > -tempTilesize and pos.y < HEIGHT and pos.y > -tempTilesize:
-                        pygame.draw.rect(mapSurf, (100, 100, 100), (x*tempTilesize+cameraPos.x, y*tempTilesize+cameraPos.y, tempTilesize, tempTilesize), round(4/zoom))
-                x += 1
-            x = 0
-            y += 1
+        xMin, xMax = pygame.math.clamp(int(-(cameraPos.x/tempTilesize)), 0, len(mapdata.tiles[0])-1), pygame.math.clamp(math.ceil((WIDTH-cameraPos.x)/tempTilesize), 0, len(mapdata.tiles[0])-1)
+        yMin, yMax = pygame.math.clamp(int(-(cameraPos.y/tempTilesize)), 0, len(mapdata.tiles)-1), pygame.math.clamp(math.ceil((HEIGHT-cameraPos.y)/tempTilesize), 0, len(mapdata.tiles)-1)
+
+
+        layer = mapdataLayers[selectedLayer]
+        for column in range(yMin, yMax):
+            for row in range(xMin, xMax):
+                tile = layer[column][row]
+                if tile == 0:
+                    pygame.draw.rect(mapSurf, (100, 100, 100), (row*tempTilesize+cameraPos.x, column*tempTilesize+cameraPos.y, tempTilesize, tempTilesize), round(4/zoom))
 
         for layer in range(len(mapdataLayers)):
             if not bgToggles[layer].toggled:
                 layer = mapdataLayers[layer]
-                x, y = 0, 0
-                for column in layer:
-                    for row in column:
-                        pos = pygame.Vector2(x*tempTilesize+cameraPos.x, y*tempTilesize+cameraPos.y)
-                        if pos.x < WIDTH and pos.x > -tempTilesize and pos.y < HEIGHT and pos.y > -tempTilesize:
-                            tempTile = getTile(row)
+                for column in range(yMin, yMax):
+                    for row in range(xMin, xMax):
+                        tile = layer[column][row]
+                        if tile != 0:
+                            tempTile = getTile(tile)
                             if layer == mapdata.bg:
                                 tempTile.fill(BGCOL, special_flags=pygame.BLEND_RGB_MULT)
-                            mapSurf.blit(pygame.transform.scale(tempTile, (tempTilesize, tempTilesize)), dest=(x*tempTilesize, y*tempTilesize)+cameraPos)
-                        x += 1
-                    x = 0
-                    y += 1
-
-    pos = pygame.Vector2(tempTilesize+cameraPos.x, tempTilesize+cameraPos.y)
-    #print(pygame.math.clamp(int((-pos.x+1)/40), 0, len(mapdata.tiles[0])))
-    #print(pygame.math.clamp(math.ceil(WIDTH/tempTilesize+cameraPos.x), math.ceil(WIDTH/tempTilesize), ))
+                            mapSurf.blit(pygame.transform.scale(tempTile, (tempTilesize, tempTilesize)), dest=(row*tempTilesize, column*tempTilesize)+cameraPos)
 
     nearestTile = pygame.Vector2(pygame.mouse.get_pos()-cameraPos)/zoom
     if nearestTile.x < 0:
