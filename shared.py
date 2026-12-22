@@ -1,4 +1,4 @@
-import pygame
+import pygame, random
 
 WIDTH = 1024
 HEIGHT = 768
@@ -15,7 +15,7 @@ GROUNDPOUND_PREVENTCROUCH = 0 #does not work
 TILESIZE = 40 #do NOT change
 OPAQUE = 255 #opaque
 TRANSPARENT = 0 #transparent
-PLAYERS = 2
+PLAYERS = 1
 MAXPLAYERS = 2
 CAM_SMOOTH = 0.2
 BGCOL = (160, 160, 160)
@@ -41,8 +41,16 @@ class align:
     MIDRIGHT = 8
     CENTER = 9
 
+class menus:
+    PAUSE = 0
+    OPTION = 1
+    RETRY = 2
+    VOLUME = 3
+    CONTROL = 4
+    TITLE = 5
+    prevMenus = [None, PAUSE, PAUSE, OPTION, OPTION, TITLE]
 
-GAMESTATE = states.EDITOR
+GAMESTATE = states.MENU
 
 pygame.mixer.init()
 pygame.font.init()
@@ -80,6 +88,7 @@ class snd:
     menuEnter = pygame.mixer.Sound('assets/sfx/select.mp3')
     menuBack = pygame.mixer.Sound('assets/sfx/back.mp3')
     tabSelect = pygame.mixer.Sound('assets/sfx/selecttab.mp3')
+    release = pygame.mixer.Sound('assets/sfx/release.mp3')
 
     twinkle.set_volume(0.8)
     spike.set_volume(0.8)
@@ -100,6 +109,9 @@ font2_s = pygame.font.Font('assets/font/s1.otf')
 font2 = pygame.font.Font('assets/font/s1.otf', size=26)
 font2_l = pygame.font.Font('assets/font/s1.otf', size=40)
 font2_xl = pygame.font.Font('assets/font/s1.otf', size=70)
+
+img_logo = loadimg('assets/logo.png')
+img_titlebg = loadimg('assets/levels/lv1/bg.png')
 
 def setVolume():
     for sound in vars(snd).values():
@@ -144,3 +156,57 @@ def drawText(textStr, font=font, color=(255,255,255), bold=False, italic=False, 
         surf.blit(text, text_rect)
 
 prevKeys = pygame.key.get_pressed()
+
+rotatableTiles = [59, 60, 62, 66]
+
+splashTexts = [
+    "0% AI, but still 100% Slop!",
+    "Based off the original idea of a\nsequel to a sequel!",
+    "Also play Philooxy's Phishing!",
+    "sog...",
+    "Philooxy.Net NOW!",
+    "...is also cancelled. Goodbye",
+    "Maybe don't play THVI",
+    "dude i love these splashtexts",
+    "Merry Krismas!",
+    "Also play Paper Fishing!",
+    "Building Bricks in Mine Crap",
+    "So Day",
+    ":catstaring:",
+    "Try the new 3D mode!",
+    "It's time for the hour of boredom!!",
+    "how 2 draw amongus tutorial",
+    "stev goes to nofrils",
+    "Also play Uncanny Cat Golf!",
+    "Philooxy Chess coming never!",
+    "ZOMBOE VILAFEE",
+    "also check out tulip.philooxy.net!",
+    "Attempt 2 movie in 2042!",
+    "Collector's Edition!",
+    "Digging a full double chest\nof dirt",
+    "E-Girl Cat has spawned!\nType 'cat' to catch it!",
+    "0% Optimization!",
+    "i wrote this at 1 am",
+    "ts pmo lk wtf r u n abt vro",
+    "Goodbye Tiled!",
+    "Sudo make me a sandwich",
+    "import antigravity",
+    "Hi donnie",
+    "Go for a perfect!",
+    "sfhsjdfsasgshfdjfkhdf",
+    "boo",
+    "GOTY 2027!",
+    "i heart dof",
+    "Go do your homework!",
+    "You should sleep...",
+    "gggggggggg",
+    "beefy die",
+    "Here comes the sun!\n...Where'd it go?",
+    "Pinnacle of humor amirite?",
+    "No original music!",
+    "Hey guys welcome to my\nminecraft lets play",
+    "Electric Boogaloo",
+    "What time is it?"
+]
+
+splashtext = splashTexts[random.randint(0, len(splashTexts)-1)]

@@ -8,15 +8,6 @@ from shared import *
 
 prevKeys = [False for _ in range(len(pygame.key.get_pressed()))]
 
-class menus:
-    PAUSE = 0
-    OPTION = 1
-    RETRY = 2
-    VOLUME = 3
-    CONTROL = 4
-    TITLE = 5
-    prevMenus = [None, PAUSE, PAUSE, OPTION, OPTION, TITLE]
-
 class optTypes:
     ENTER = 0
     INCREMENT = 1
@@ -35,6 +26,8 @@ class skins:
 class coinTypes:
     CD = 0
     SHERBET = 1
+
+buttonColors = [(255,0,0), (0,255,0), (0,0,255)]
 
 img_obj = loadimg('assets/objects.png')
 img_flag = loadimg('assets/flags.png')
@@ -126,27 +119,21 @@ def sideCollide(object, rect, side, offset=0):
 
 class fadelayer:
     def __init__(self):
-        self.timer = 0
-        self.start, self.end = 0, 0
         self.surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        self.surf.fill((0,0,0,255))
-        self.continueFading = True
-        self.add = 1/FPS*2
-        self.done = False
+        self.surf.fill((0,0,0,0))
 
-    def reset(self):
-        self.timer = 0
-        self.start, self.end = 0, 0
-        self.done = False
+    def fade(self, start, end, add, color):
+        timer = 0
+        if add <= 0:
+            add = 1
+        self.surf.fill(color)
+        while timer < 1:
+            self.surf.set_alpha(pygame.math.lerp(start, end, ease(timer)))
+            timer += add
+            update()
 
-    def fade(self):
-        self.surf.set_alpha(pygame.math.lerp(self.start, self.end, ease(self.timer)))
-
-    def update(self):
-        if self.continueFading:
-            self.timer += self.add
-        if self.timer >= 1:
-            self.done = True
+    def draw(self):
+        screen.blit(self.surf)
 
 fadeLayer = fadelayer()
 brightness = fadelayer()
@@ -166,20 +153,16 @@ class Spring:
         self.pos = (x, y)
         self.activateTimer = 0
         self.boingness = 15
-        rotation = round(rotation/90)
         self.rotation = rotation
         match rotation:
             case 0:
                 x, y, w, h = 0, TILESIZE-25, TILESIZE, 15
             case 1:
                 x, y, w, h = 10, 0, 15, TILESIZE
-                self.pos = (self.pos[0], self.pos[1]+TILESIZE)
             case 2:
                 x, y, w, h = 0, 10, TILESIZE, 15
-                self.pos = (self.pos[0]-TILESIZE, self.pos[1]+TILESIZE)
             case 3:
                 x, y, w, h = TILESIZE-25, 0, 15, TILESIZE
-                self.pos = (self.pos[0]-TILESIZE, self.pos[1])
         self.rect = pygame.Rect(self.pos[0]+x, self.pos[1]+y, w, h)
 
         self.image_unboing = pygame.Surface((TILESIZE, TILESIZE), pygame.SRCALPHA)
@@ -273,19 +256,15 @@ class Spike:
     def __init__(self, x, y, rotation):
         self.pos = (x, y)
         self.sprite = (80, 0, 40, 40)
-        rotation = round(rotation/90)
         match rotation:
             case 0:
                 x, y, w, h = 16, 10, 8, 20 #less random values
             case 1:
                 x, y, w, h = 10+8, 16, 20, 8
-                self.pos = (self.pos[0], self.pos[1]+TILESIZE)
             case 2:
                 x, y, w, h = 16, 10, 8, 20
-                self.pos = (self.pos[0]-TILESIZE, self.pos[1]+TILESIZE)
             case 3:
                 x, y, w, h = 10+8, 16, 20, 8
-                self.pos = (self.pos[0]-TILESIZE, self.pos[1])
         self.rect = pygame.Rect(self.pos[0]+x, self.pos[1]+y, w, h)
         self.image = pygame.Surface((40, 40), pygame.SRCALPHA)
         self.image.blit(img_obj, area=self.sprite)
@@ -334,12 +313,12 @@ class Checkpoint:
             pygame.draw.rect(player.camera, (0, 255, 0), (int(player.cameraPos[0])+self.rect[0], int(player.cameraPos[1])+self.rect[1], self.rect[2], self.rect[3]))
 
 class Door:
-    def __init__(self, x, y, id):
+    def __init__(self, x, y, color):
         self.rect = pygame.Rect(x, y, TILESIZE, TILESIZE)
         self.unlocked = False
         self.defaultUnlocked = False
         self.unlockable = False
-        self.id = int(id)
+        self.color = buttonColors[color]
         self.image = pygame.Surface((TILESIZE, TILESIZE), pygame.SRCALPHA)
 
     def objectCollide(self):
@@ -371,13 +350,12 @@ class Door:
         player.camera.blit(self.image, dest=(int(player.cameraPos[0])+self.rect[0], int(player.cameraPos[1])+self.rect[1]))
 
 class Button:
-    def __init__(self, x, y, rotation, doorIDs, color):
-        self.color = color
+    def __init__(self, x, y, rotation, color):
+        self.color = buttonColors[color]
         y += TILESIZE
         self.pos = (x, y)
         self.imagePos = (x, y)
-        self.rotation = round(rotation/90)
-        self.connectedDoorIDs = doorIDs
+        self.rotation = rotation
         self.pressed = False
         self.pressing = False
         match self.rotation:
@@ -450,7 +428,7 @@ class Button:
 
                 unlock = True
                 for door in currentMap.doors:
-                    if door.id in self.connectedDoorIDs:
+                    if door.color == self.color:
                         if door.objectCollide():
                             unlock = False
                             break
@@ -462,11 +440,8 @@ class Button:
 
 
                     for door in currentMap.doors:
-                        if door.id in self.connectedDoorIDs:
-                            if not door.unlocked:
-                                door.unlocked = True
-                            else:
-                                door.unlocked = False
+                        if door.color == self.color:
+                            door.unlocked = not door.unlocked
 
         if not collided:
             self.pressing = False
@@ -720,209 +695,105 @@ class Tile:
 class Map:
     def __init__(self):
         self.path = None
+
     def changeMap(self, folder):
         self.path = folder
         self.grav = 1
         self.maxHP = 3
         self.bg = loadimg(f'{folder}/bg.png')
         self.mus = pygame.mixer.Sound(f'{folder}/mus.mp3')
-        with open(f'{folder}/mus.pxy', 'r') as file:
-            mus_md = file.readlines()
-            mus_info = f'{mus_md[0]} - {mus_md[1]}'
-            mus_info = ''.join(mus_info.splitlines())
+        self.musPopupTimer = 0
+        self.musPopupPos = 0
+
+        self.parseJson(folder)
+
+    def loadObjects(self, objects):
+        self.objects, self.doors, self.buttons, self.coins = [], [], [], []
+        exit, secretexit, spawn = False, False, False
+        tilesetOffset = 55
+        for y, column in enumerate(objects):
+            for x, row in enumerate(column):
+                if row != 0:
+                    x *= TILESIZE
+                    y *= TILESIZE
+                    if type(row) == list:
+                        data = row[1]
+                        objectType = row[0]-tilesetOffset
+                    else:
+                        objectType = row-tilesetOffset
+                    match objectType:
+                        case 1: #normal exit
+                            if not exit:
+                                self.objects.append(Goal(x, y, 'normal'))
+                                exit = True
+                        case 2: #secret exit
+                            if not secretexit:
+                                self.objects.append(Goal(x, y, 'secret'))
+                                secretexit = True
+                        case 3: #spawn
+                            if not spawn:
+                                self.spawnPos = pygame.Vector2(x, y-1)
+                                spawn = True
+                        case 4: #spring
+                            self.objects.append(Spring(x, y, int(data["Rotation"])))
+                        case 5: #spike
+                            self.objects.append(Spike(x, y, int(data["Rotation"])))
+                        case 6: #checkpoint
+                            self.objects.append(Checkpoint(x, y))
+                        case 7 | 10 | 13: #button
+                            self.buttons.append(Button(x, y, data["Rotation"], int(data["Color"])))
+                        case 8 | 11 | 14: #locked door
+                            self.doors.append(Door(x, y, int(data["Color"])))
+                        case 9 | 12 | 15: #unlocked door
+                            tempDoor = Door(x, y, int(data["Color"]))
+                            tempDoor.unlocked = True
+                            tempDoor.defaultUnlocked = True
+                            self.doors.append(tempDoor)
+                        case 16: #collectable
+                            self.coins.append(Collectable(x, y))
+                        case 17: #bridge
+                            self.objects.append(Bridge(x, y))
+                        case 18: #ice cream yay
+                            self.coins.append(Collectable(x, y, type=coinTypes.SHERBET))
+                    x /= TILESIZE
+                    y /= TILESIZE
+        if not spawn:
+            self.spawnPos = pygame.Vector2(0, 0)
+
+    def loadEnemies(self, enemies):
+        self.enemies = []
+        tilesetOffset = 80
+        for y, column in enumerate(enemies):
+            for x, row in enumerate(column):
+                if row != 0:
+                    x *= TILESIZE
+                    y *= TILESIZE
+                    enemy = row - tilesetOffset
+                    match enemy:
+                        case 1:
+                            self.enemies.append(Enemy(x, y, "evilbrick"))
+            
+    def parseJson(self, folder):
+        self.map, self.bgmap = [], []
+        filePath = f'{folder}/level.map'
+        with open(filePath, 'r') as file:
+            data = json.load(file)
+            self.map = data["data"]["tiles"]
+            self.bgmap = data["data"]["background"]
+
+            self.map, self.tiles, self.mapsurf = self.draw(self.map)
+            self.bgmap, a, self.bgmapsurf = self.draw(self.bgmap, False)
+            self.bgmapsurf.fill(BGCOL, special_flags=pygame.BLEND_RGB_MULT)
+
+            self.loadObjects(data["data"]["objects"])
+            self.loadEnemies(data["data"]["enemies"])
+            
+            mus_info = f'{data["info"]["mus_title"]} - {data["info"]["mus_artist"]}'
         mus_info, mus_info_rect = drawText(f'{mus_info}', font=font_s)
         self.musPopup = pygame.Surface((22+mus_info_rect[2]+2,mus_info_rect[3]), pygame.SRCALPHA)
         self.musPopup.fill((0,0,0,50))
         self.musPopup.blit(img_note, dest=(1, 1))
         self.musPopup.blit(mus_info, dest=(22, 1))
-        self.musPopupTimer = 0
-        self.musPopupPos = 0
-        self.map, self.bgmap = [], []
-        self.parsetmx(folder)
-        self.map, self.tiles, self.mapsurf = self.draw(self.map)
-        self.loadObjects()
-        self.loadEnemies()
-        self.bgmap, a, self.bgmapsurf = self.draw(self.bgmap, False)
-        self.bgmapsurf.fill(BGCOL, special_flags=pygame.BLEND_RGB_MULT)
-
-        #self.mus.play(loops=-1)
-
-    def loadObjects(self):
-        tempObjects = self.objects
-        self.objects, self.doors, self.buttons, self.coins = [], [], [], []
-        exit, secretexit = False, False
-        #regular objects
-        for object in tempObjects:
-            isText = False
-            x, y = float(object.attrib['x']), float(object.attrib['y'])-TILESIZE
-            try:
-                type =  int(object.attrib['gid'])
-            except KeyError:
-                isText = True
-                text = object.find("text")
-                if text.text == None:
-                    print("Error: Failed to load text object: No text specified")
-                    print(f'Object ID: {object.attrib['gid']}')
-                    print("Please specify a text value!")
-                    print("Ignoring object...")
-                    print("")
-                else:
-                    try:
-                        textSize = int(float(text.attrib["pixelsize"]))
-                    except KeyError:
-                        textSize = 16
-                    self.objects.append(Text(float(object.attrib['x']), float(object.attrib['y'])-TILESIZE, text.text, textSize))
-
-            if not isText:
-                match type:
-                    case 26: #normal exit
-                        if not exit:
-                            self.objects.append(Goal(x, y, 'normal'))
-                            exit == True
-                    case 27: #secret exit
-                        if not secretexit:
-                            self.objects.append(Goal(x, y, 'secret'))
-                            secretexit == True
-                    case 28: #spawn
-                        pass
-                    case 29: #spring
-                        try:
-                            rotation = int(float(object.attrib['rotation']))
-                        except KeyError:
-                            rotation = 0
-                        self.objects.append(Spring(x, y, rotation))
-                    case 30: #spike
-                        try:
-                            rotation = int(float(object.attrib['rotation']))
-                        except KeyError:
-                            rotation = 0
-                        self.objects.append(Spike(x, y, rotation))
-                    case 31: #checkpoint
-                        self.objects.append(Checkpoint(x, y))
-                    case 32: #button
-                        try:
-                            rotation = int(float(object.attrib['rotation']))
-                        except KeyError:
-                            rotation = 0
-                        doored, colored = False, False
-                        fail = False
-                        try:
-                            for property in object.find("properties"):
-                                if property.attrib["name"] == 'Doors' and not doored:
-                                    doorIDs = []
-                                    for door in property:
-                                        doorIDs.append(int(door.attrib["value"]))
-                                    doored = True
-                                if property.attrib["name"] == 'Color' and not colored:
-                                    hexcode = property.attrib["value"].replace('#ff', '')
-                                    rgb = tuple(int(hexcode[i:i+2], 16) for i in (0, 2, 4))
-                                    colored = True
-                        except (TypeError, AttributeError):
-                            fail = True
-                            print("Error: Failed to load button door list: No 'Doors' or 'Color' property")
-                            print(f'Object ID: {object.attrib['gid']}')
-                            print("fix you're properties")
-                            print("")
-                        if not fail:
-                            tempButton = Button(x, y, rotation, doorIDs, rgb)
-                            self.buttons.append(tempButton)
-                    case 33: #locked door
-                        tempDoor = Door(x, y, int(object.attrib["id"]))
-                        #self.objects.append(tempDoor)
-                        self.doors.append(tempDoor)
-                    case 34: #unlocked door
-                        tempDoor = Door(x, y, int(object.attrib["id"]))
-                        tempDoor.unlocked = True
-                        tempDoor.defaultUnlocked = True
-                        #self.objects.append(tempDoor)
-                        self.doors.append(tempDoor)
-                    case 35: #collectable
-                        self.coins.append(Collectable(x, y))
-                    case 36: #bridge
-                        self.objects.append(Bridge(x, y))
-                    case 37: #ice cream yay
-                        self.coins.append(Collectable(x, y, type=coinTypes.SHERBET))
-                    case _:
-                        print("Error: Failed to load object: Unknown object type")
-                        print(f'Object ID: {object.attrib['gid']}')
-                        #print("Making this object a tile instead...")
-                        #print("")
-                        #self.objects.append(Tile(x, y, True))
-                        #self.mapsurf.blit(img_extra, area=(80, 80, TILESIZE, TILESIZE), dest=(x, y))
-
-        for button in self.buttons:
-            for door in self.doors:
-                if door.id in button.connectedDoorIDs:
-                    door.color = button.color
-                    door.image.fill(door.color)
-                    door.image.blit(img_obj, area=(TILESIZE*2, TILESIZE, TILESIZE, TILESIZE))
-        for door in self.doors:
-            try:
-                if door.color != None:
-                    pass
-            except AttributeError:
-                print("Error: Failed to set door color: No connected buttons")
-                print(f'Object ID: {object.attrib['gid']}')
-                print("Connect a button to this door!")
-                door.color = (255, 255, 255)
-
-
-    def loadEnemies(self):
-        tempEnemies = self.enemies
-        self.enemies = []
-        for enemy in tempEnemies:
-            x, y = float(enemy.attrib['x']), float(enemy.attrib['y'])
-            type = int(enemy.attrib['gid'])
-            match type:
-                case 51:
-                    self.enemies.append(Enemy(x, y, "evilbrick"))
-            
-
-    def parsetmx(self, folder):
-        tree = ET.parse(f'{folder}/map.tmx')
-        root = tree.getroot()
-        for item in root:
-            if item.tag == "layer":
-                if item.attrib["name"] == "Tiles":
-                    mapstr = item.find("data").text
-                if item.attrib["name"] == "Background":
-                    bgmapstr = item.find("data").text
-            if item.tag == "objectgroup":
-                if item.attrib["name"] == "Objects":
-                    self.objects = item
-                if item.attrib["name"] == "Enemies":
-                    self.enemies = item
-        foundSpawn = False
-        for object in self.objects:
-            try:
-                if int(object.attrib['gid']) == 28:
-                    self.spawnPos = (float(object.attrib['x']), float(object.attrib['y']))
-                    foundSpawn = True
-                    break
-            except KeyError:
-                pass
-        if not foundSpawn:
-            print("Error: No spawn point found!")
-            print("Please add a spawn object to the object layer of this level,")
-            print("Setting spawn to default (0,0)...")
-            print("")
-            self.spawnPos = (0, 0)
-
-        tempMap = mapstr.split("\n")
-        for row in tempMap:
-            self.map.append(row.split(","))
-        self.map.pop(0)
-        self.map.pop()
-        for row in range(len(self.map)-1):
-            self.map[row].pop()
-
-        tempBGMap = bgmapstr.split("\n")
-        for row in tempBGMap:
-            self.bgmap.append(row.split(","))
-        self.bgmap.pop(0)
-        self.bgmap.pop()
-        for row in range(len(self.bgmap)-1):
-            self.bgmap[row].pop()
 
     def draw(self, map, collision=True):
         mapsurf = pygame.Surface(( TILESIZE*len(map[0]), TILESIZE*len(map) ), pygame.SRCALPHA)
@@ -981,10 +852,12 @@ class Map:
     def update(self):
         for player in playerList:
             for object in getNearbyObjects(player):
-                if isinstance(object, Checkpoint) or isinstance(object, Button) or isinstance(object, Enemy) or isinstance(object, Spring):
+                if isinstance(object, Checkpoint) or isinstance(object, Button) or isinstance(object, Spring):
                     object.update(player)
-                if isinstance(object, Collectable):
+                elif isinstance(object, Collectable):
                     object.collide(player)
+                elif isinstance(object, Enemy):
+                    object.update()
 
 class Player:
     def __init__(self, controls, char):
@@ -1652,18 +1525,21 @@ class Player:
         self.fadeLayer.update()
         self.drawUI()
 
+with open('assets/title.map', 'r') as f:
+    tempData = json.load(f)
+    a, a, img_titlemap = Map.draw(Map, tempData["data"]["tiles"])
+
 class Menu:
     def __init__(self):
         self.bg = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         self.bg.fill((0,0,0,100))
         self.prevType = None
-        self.type = None
+        self.type = menus.TITLE
         self.cursor = 0
         self.menuDelay = 0
         self.nextOption = None
 
     def changeMenu(self, option, delay=False):
-            
         if delay:
             self.menuDelay = SECOND
             self.nextOption = option
@@ -1675,7 +1551,7 @@ class Menu:
             self.type = menus.prevMenus[self.type]
 
     def draw(self):
-        global run, GAMESTATE
+        global run, GAMESTATE, menu_anim
         if self.type != None:
             screen.blit(self.bg)
         textList, options, images = [], [], []
@@ -1780,24 +1656,63 @@ class Menu:
             rect.midtop = (WIDTH/2, 400)
             options.append([text, rect, optTypes.BACK])
 
+        elif self.type == menus.TITLE:
+
+            if self.prevType != self.type:
+                menu_anim = -30
+            
+            if menu_anim < 60:
+                menu_anim += 1
+            if menu_anim == 59:
+                snd.release.play()
+                fadeLayer.fade(255, 0, 1/FPS, (255,255,255))
+
+            if menu_anim == 60:
+                screen.blit(pygame.transform.scale(img_titlebg, (WIDTH, HEIGHT)), dest=(-(pygame.time.get_ticks()/6%WIDTH), 0))
+                screen.blit(pygame.transform.scale(img_titlebg, (WIDTH, HEIGHT)), dest=(-(pygame.time.get_ticks()/6%WIDTH-WIDTH), 0))
+                screen.blit(img_titlemap, dest=(-(pygame.time.get_ticks()/3%img_titlemap.get_width()), HEIGHT-img_titlemap.get_height()))
+                screen.blit(img_titlemap, dest=(-(pygame.time.get_ticks()/3%img_titlemap.get_width()-img_titlemap.get_width()), HEIGHT-img_titlemap.get_height()))
+
+            rect = img_logo.get_rect()
+            transition = math.sin(menu_anim/20)*300
+            rect.midtop = (WIDTH/2, transition)
+            screen.blit(img_logo, rect)
+
+            if menu_anim == 60:
+
+                splashText, rect = drawText(splashtext, font=font2_l, color=(255,255,0))
+                splashText = pygame.transform.rotozoom(splashText, 20, 1+math.sin(pygame.time.get_ticks()/200)/8)
+                rect = splashText.get_rect()
+                rect.center = (WIDTH/2+200, 290)
+                screen.blit(splashText, dest=rect)
+
+                text, rect = drawText('Play!', font=font2_l)
+                rect.topleft = (100, 400)
+                options.append([text, rect])
+
+                text, rect = drawText('bye', font=font2_l, color=(255,0,0))
+                rect.topleft = (100, 600)
+                options.append([text, rect, optTypes.QUIT])
+
         maxOptions = len(options)
 
         if self.prevType != self.type:
             self.cursor = 0
             self.prevType = self.type
 
-        if self.menuDelay == 0 and self.type != None:
-            if keyPress_single(pygame.K_UP):
-                self.cursor -= 1
-                snd.menuSelect.play()
-            elif keyPress_single(pygame.K_DOWN):
-                self.cursor += 1
-                snd.menuSelect.play()
+        if maxOptions > 0:
+            if self.menuDelay == 0 and self.type != None:
+                if keyPress_single(pygame.K_UP):
+                    self.cursor -= 1
+                    snd.menuSelect.play()
+                elif keyPress_single(pygame.K_DOWN):
+                    self.cursor += 1
+                    snd.menuSelect.play()
 
-        if self.cursor < 0:
-            self.cursor = maxOptions-1
-        if self.cursor > maxOptions-1:
-            self.cursor = 0
+            if self.cursor < 0:
+                self.cursor = maxOptions-1
+            if self.cursor > maxOptions-1:
+                self.cursor = 0
 
         try:
             optionType = options[self.cursor][2]
@@ -1885,29 +1800,30 @@ class Menu:
 
                     c, m = self.cursor, self.type
 
-                    if c == 0 and m == menus.RETRY:
+                    match c, m:
+                        case 0, menus.RETRY:
 
-                        for player in playerList:
-                            player.die('reset')
-                            player.won = False
-                        self.changeMenu(None)
-                        GAMESTATE = states.PLAYING
+                            for player in playerList:
+                                player.die('reset')
+                                player.won = False
+                            self.changeMenu(None)
+                            GAMESTATE = states.PLAYING
 
-                    elif c == 1 and m == menus.RETRY:
+                        case 1, menus.RETRY:
 
-                        for player in playerList:
-                            player.lastCheckpoint = currentMap.spawnPos
-                            player.timer = 0
-                            player.coins = 0
-                            player.die('reset')
-                            player.won = False
-                        self.changeMenu(None)
-                        GAMESTATE = states.PLAYING
+                            for player in playerList:
+                                player.lastCheckpoint = currentMap.spawnPos
+                                player.timer = 0
+                                player.coins = 0
+                                player.die('reset')
+                                player.won = False
+                            self.changeMenu(None)
+                            GAMESTATE = states.PLAYING
 
-                    elif c == 0 and m == menus.PAUSE:
+                        case 0, menus.PAUSE:
 
-                        GAMESTATE = states.PLAYING
-                        self.changeMenu(None)
+                            GAMESTATE = states.PLAYING
+                            self.changeMenu(None)
 
 
         if keyPress_single(pygame.K_ESCAPE) or keyPress_single(pygame.K_x):
@@ -2013,7 +1929,6 @@ def update():
 
     screen.fill((0, 0, 0))
 
-
     if (GAMESTATE == states.PLAYING or GAMESTATE == states.PAUSED) and currentMap.path != None:
 
         for player in playerList:
@@ -2053,7 +1968,7 @@ def update():
 
     menu.draw()
 
-    fadeLayer.update()
+    fadeLayer.draw()
 
     prevKeys = pygame.key.get_pressed()
 
@@ -2101,7 +2016,6 @@ def loadLevel(path):
         player.reset()
 
 currentMap = Map()
-loadLevel('assets/levels/lv1')
 
 setVolume()
 run = True

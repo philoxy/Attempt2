@@ -2,8 +2,6 @@ import pygame, json, math, copy
 pygame.init()
 from shared import *
 
-mus.editor.play(loops=-1)
-
 img_eye = loadimg('assets/ui/visible.png')
 img_eye_shut = loadimg('assets/ui/invisible.png')
 
@@ -33,10 +31,16 @@ class tabs:
 
 visibleLayers = [False, True, False, False]
 
+singleTilesOnly = [56, 57, 58]
+
 editorDir = 'assets/editor/'
 world = '../levels'
 mapname = 'lv1'
 dir = f'{editorDir}{world}/{mapname}/level.map'
+
+#title map
+#dir = 'assets/title.map'
+
 asset_dir = f'{editorDir}{world}/{mapname}/'
 
 ui = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
@@ -58,6 +62,7 @@ recentKey = None
 recentLetter = ""
 saved = True
 canDraw = True
+rotation = 0
 
 class tools:
     SPACER = -1
@@ -130,6 +135,8 @@ class tileTab:
         self.bg.fill((0,0,0,0))
 
         newTab = False
+        
+        prevTileset = self.selectedTileset
 
         if selectedLayer == 0 or selectedLayer == 1:
             tempTilesets = [0, 1]
@@ -141,6 +148,8 @@ class tileTab:
         elif selectedLayer == 3:
             tempTilesets = [3]
             self.selectedTileset = 3
+        if prevTileset != self.selectedTileset:
+            selectedTile = getTilesetTile(self.selectedTileset, 1)
 
         tabCount = 0
         for tab in tempTilesets:
@@ -199,7 +208,7 @@ class visibilityToggle:
         self.textClickRect = pygame.Rect(self.pos.x+160-self.textRect.width, self.pos.y, self.textRect.width, 20)
 
     def update(self, surf):
-        global selectedLayer
+        global selectedLayer, selectedTile
         self.surf.fill((0,0,0,0))
         if self.toggleRect.collidepoint(pygame.mouse.get_pos()) and pygame.mouse.get_just_pressed()[0]:
             self.toggled = not self.toggled
@@ -211,6 +220,7 @@ class visibilityToggle:
 
         if self.textClickRect.collidepoint(pygame.mouse.get_pos()) and pygame.mouse.get_just_pressed()[0]:
             selectedLayer = self.layer
+            
             snd.menuBack.play()
 
         if self.layer == selectedLayer:
@@ -292,7 +302,7 @@ def save(path):
                 "enemies":mapdata.enemy
             }
         }
-    data = json.dumps(data, indent=4)
+    data = json.dumps(data, indent=1) #please do not ask why it saves levels with 30000 lines
     with open(path, 'w') as file:
         file.write(data)
     snd.menuEnter.play()
@@ -304,7 +314,7 @@ key_numbers = [pygame.K_0, pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygam
 class textInput:
     def __init__(self, rect, popup, var, font=font, intMax=None):
         self.font = font_l
-        self.text = var
+        self.text = str(var)
         self.rect = pygame.Rect(rect)
         self.surf = pygame.Surface((self.rect.width, self.rect.height), pygame.SRCALPHA)
         self.timer = 0
@@ -428,6 +438,18 @@ def getTrueTile(tile):
     offset = totallength-templength
     return tile-offset
 
+def getTilesetTile(tileset, tile):
+    global tilesets
+    setLength = 0
+    setIndex = -1
+    for tileSet in tilesets:
+        setLength += tileSet.get_width()/40*tileSet.get_height()/40
+        setIndex += 1
+        if setIndex == tileset:
+            setLength -= tileSet.get_width()/40*tileSet.get_height()/40
+            break
+    return int(setLength + tile)
+
 def getTilesetLength(image):
     return int(image.get_width()/40*image.get_height()/40)
 
@@ -445,7 +467,7 @@ def getLayer():
 mapSurf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
 
 def drawMap(surface):
-    global mapSurf, selectedTile, nearestTile, zoom, placable, visibleLayers, bgToggles
+    global mapSurf, selectedTile, nearestTile, zoom, placable, visibleLayers, bgToggles, rotation
     mapSurf.fill((0,0,0,0))
 
     tempTilesize = math.ceil(40*zoom)
@@ -456,25 +478,34 @@ def drawMap(surface):
 
     if draw:
 
-        xMin, xMax = pygame.math.clamp(int(-(cameraPos.x/tempTilesize)), 0, len(mapdata.tiles[0])-1), pygame.math.clamp(math.ceil((WIDTH-cameraPos.x)/tempTilesize), 0, len(mapdata.tiles[0])-1)
-        yMin, yMax = pygame.math.clamp(int(-(cameraPos.y/tempTilesize)), 0, len(mapdata.tiles)-1), pygame.math.clamp(math.ceil((HEIGHT-cameraPos.y)/tempTilesize), 0, len(mapdata.tiles)-1)
-
+        xMin, xMax = pygame.math.clamp(int(-(cameraPos.x/tempTilesize)), 0, len(mapdata.tiles[0])), pygame.math.clamp(math.ceil((WIDTH-cameraPos.x)/tempTilesize), 0, len(mapdata.tiles[0]))
+        yMin, yMax = pygame.math.clamp(int(-(cameraPos.y/tempTilesize)), 0, len(mapdata.tiles)), pygame.math.clamp(math.ceil((HEIGHT-cameraPos.y)/tempTilesize), 0, len(mapdata.tiles))
 
         layer = mapdataLayers[selectedLayer]
         for column in range(yMin, yMax):
             for row in range(xMin, xMax):
                 tile = layer[column][row]
-                if tile == 0:
-                    pygame.draw.rect(mapSurf, (100, 100, 100), (row*tempTilesize+cameraPos.x, column*tempTilesize+cameraPos.y, tempTilesize, tempTilesize), round(4/zoom))
+                if tile == 0 or bgToggles[selectedLayer].toggled:
+                    pygame.draw.rect(mapSurf, (100, 100, 100), (row*tempTilesize+cameraPos.x, column*tempTilesize+cameraPos.y, tempTilesize, tempTilesize), 1)
 
         for layer in range(len(mapdataLayers)):
             if not bgToggles[layer].toggled:
                 layer = mapdataLayers[layer]
                 for column in range(yMin, yMax):
                     for row in range(xMin, xMax):
+                        propertiesExist = False
                         tile = layer[column][row]
+                        if type(tile) == list:
+                            properties = tile[1]
+                            tile = tile[0]
+                            propertiesExist = True
                         if tile != 0:
                             tempTile = getTile(tile)
+                            if propertiesExist:
+                                for key, value in properties.items():
+                                    match key:
+                                        case "Rotation":
+                                            tempTile = pygame.transform.rotate(tempTile, -value*90)
                             if layer == mapdata.bg:
                                 tempTile.fill(BGCOL, special_flags=pygame.BLEND_RGB_MULT)
                             mapSurf.blit(pygame.transform.scale(tempTile, (tempTilesize, tempTilesize)), dest=(row*tempTilesize, column*tempTilesize)+cameraPos)
@@ -483,13 +514,15 @@ def drawMap(surface):
     if nearestTile.x < 0:
         nearestTile.x = -40
     if nearestTile.y < 0:
-        nearestTile.y = -40
+        nearestTile.y = -50
     nearestTile.x = int(nearestTile.x/40)
     nearestTile.y = int(nearestTile.y/40)
 
     if placable:
         tempTile = getTile(selectedTile)
         tempTile.set_alpha(255/2)
+        if selectedTile in rotatableTiles:
+            tempTile = pygame.transform.rotate(tempTile, -rotation*90)
         mapSurf.blit(pygame.transform.scale(tempTile, (tempTilesize, tempTilesize)), dest=nearestTile*tempTilesize+cameraPos)
 
     surface.blit(mapSurf)
@@ -520,8 +553,34 @@ def moveMap():
         if tab.page > math.ceil(tab.getNumTiles()/(TILES_MAX_WIDTH*2))-1:
             tab.page = 0
 
+def tileExists(tile, layer, dontRemove):
+    x, y = 0, 0
+    for column in layer:
+        for row in column:
+            if row == tile and not pygame.Vector2(x, y) in dontRemove:
+                return True
+                break
+            x += 1
+        x = 0
+        y += 1
+    return False
+
+def singleTile(tile, pos):
+    global selectedLayer
+    mapdataLayers = [mapdata.bg, mapdata.tiles, mapdata.obj, mapdata.enemy]
+    while tileExists(tile, mapdataLayers[selectedLayer], [pos]):
+        x, y = 0, 0
+        for column in mapdataLayers[selectedLayer]:
+            for row in column:
+                if row == tile:
+                    getLayer()[y][x] = 0
+                    break
+                x += 1
+            x = 0
+            y += 1
+
 def placeTiles():
-    global selectedTile, nearestTile, undoStates, selectedLayer, mouseLift, placable, tool, drawing, bgToggles, popup, canDraw
+    global selectedTile, nearestTile, undoStates, selectedLayer, mouseLift, placable, tool, drawing, bgToggles, popup, canDraw, singleTilesOnly, rotation
     placable = True
     if nearestTile.x < 0 or nearestTile.x > len(mapdata.tiles[0])-1 or nearestTile.y < 0 or nearestTile.y > len(mapdata.tiles)-1:
         placable = False
@@ -541,7 +600,34 @@ def placeTiles():
             if tool == tools.BRUSH:
                 if getLayer()[int(nearestTile.y)][int(nearestTile.x)] != selectedTile:
                     undoStates[-1].append([nearestTile, getLayer()[int(nearestTile.y)][int(nearestTile.x)]])
-                    getLayer()[int(nearestTile.y)][int(nearestTile.x)] = selectedTile
+                    if getLayer() == mapdata.obj or getLayer() == mapdata.enemy:
+                        tempTile = selectedTile
+                        match selectedTile:
+                            case 59 | 60:
+                                tempTile = [selectedTile, {"Rotation":rotation}]
+                            case 62 | 65 | 68:
+                                match selectedTile:
+                                    case 62:
+                                        color = 0
+                                    case 65:
+                                        color = 1
+                                    case 68:
+                                        color = 2
+                                tempTile = [selectedTile, {"Rotation":rotation, "Color":color}]
+                            case 63 | 64 | 66 | 67 | 69 | 70:
+                                match selectedTile:
+                                    case 63 | 64:
+                                        color = 0
+                                    case 66 | 67:
+                                        color = 1
+                                    case 69 | 70:
+                                        color = 2
+                                tempTile = [selectedTile, {"Color":color}]
+                        getLayer()[int(nearestTile.y)][int(nearestTile.x)] = tempTile
+                        if selectedTile in singleTilesOnly:
+                            singleTile(tempTile, nearestTile)
+                    else:
+                        getLayer()[int(nearestTile.y)][int(nearestTile.x)] = selectedTile
 
             if tool == tools.ERASER:
                 if getLayer()[int(nearestTile.y)][int(nearestTile.x)] != 0:
@@ -562,7 +648,7 @@ def placeTiles():
         undoStates.pop(0)
 
 def keybinds():
-    global undoStates, tool, popup, dir, cameraPos
+    global undoStates, tool, popup, dir, cameraPos, zoom, rotation
     mods = pygame.key.get_mods()
     if mods & pygame.KMOD_CTRL or mods & pygame.KMOD_META:
         if keyPress_single(pygame.K_z) and not pygame.mouse.get_pressed()[0]:
@@ -583,6 +669,12 @@ def keybinds():
             popup = popups.INFO
         if keyPress_single(pygame.K_h):
             cameraPos.x, cameraPos.y = 0, 0
+        if keyPress_single(pygame.K_0):
+            zoom = 1
+        if keyPress_single(pygame.K_r):
+            rotation += 1
+            if rotation > 3:
+                rotation = 0
     if keyPress_single(pygame.K_ESCAPE) and popup:
         popup = None
 
@@ -597,12 +689,14 @@ def drawLayerToggle(surface):
     for toggle in bgToggles:
         toggle.update(surface)
 
-txt_lvlName = textInput((WIDTH/2-300,220,600,60), popups.INFO, info.lvl_name)
-txt_lvlAuthor = textInput((WIDTH/2-300,340,600,60), popups.INFO, info.lvl_author)
-txt_musTitle = textInput((WIDTH/2-300,460,600,60), popups.INFO, info.mus_title)
-txt_musArtist = textInput((WIDTH/2-300,580,600,60), popups.INFO, info.mus_artist)
+txt_lvlName = textInput((130,220,300,60), popups.INFO, info.lvl_name)
+txt_lvlAuthor = textInput((130,340,300,60), popups.INFO, info.lvl_author)
+txt_musTitle = textInput((130,460,300,60), popups.INFO, info.mus_title)
+txt_musArtist = textInput((130,580,300,60), popups.INFO, info.mus_artist)
+txt_lvlWidth = textInput((WIDTH-130-300, 220, 300, 60), popups.INFO, len(mapdata.tiles[0]))
+txt_lvlHeight = textInput((WIDTH-130-300, 340, 300, 60), popups.INFO, len(mapdata.tiles))
 
-uiTextBoxes = [txt_lvlName, txt_lvlAuthor, txt_musTitle, txt_musArtist]
+uiTextBoxes = [txt_lvlName, txt_lvlAuthor, txt_musTitle, txt_musArtist, txt_lvlWidth, txt_lvlHeight]
 
 def drawPopups(surface):
     global popup, popups, uiTextBoxes, canDraw
@@ -623,16 +717,20 @@ def drawPopups(surface):
 
     if popup == popups.INFO:
         drawText("Level Info", font=font2_xl, rectAlign=align.MIDTOP, rectPos=(WIDTH/2, 100), surf=surface)
-        drawText("Level Name", font=font2_l, rectAlign=align.MIDTOP, rectPos=(WIDTH/2, 170), surf=surface)
-        drawText("Level Author", font=font2_l, rectAlign=align.MIDTOP, rectPos=(WIDTH/2, 290), surf=surface)
+        drawText("Level Name", font=font2_l, rectAlign=align.TOPLEFT, rectPos=(WIDTH/2-380, 170), surf=surface)
+        drawText("Level Author", font=font2_l, rectAlign=align.TOPLEFT, rectPos=(WIDTH/2-380, 290), surf=surface)
 
-        drawText("Song Title", font=font2_l, rectAlign=align.MIDTOP, rectPos=(WIDTH/2, 410), surf=surface)
-        drawText("Song Artist", font=font2_l, rectAlign=align.MIDTOP, rectPos=(WIDTH/2, 530), surf=surface)
+        drawText("Song Title", font=font2_l, rectAlign=align.TOPLEFT, rectPos=(WIDTH/2-380, 410), surf=surface)
+        drawText("Song Artist", font=font2_l, rectAlign=align.TOPLEFT, rectPos=(WIDTH/2-380, 530), surf=surface)
 
         info.lvl_name = txt_lvlName.update(ui, info.lvl_name)
         info.lvl_author = txt_lvlAuthor.update(ui, info.lvl_author)
         info.mus_title = txt_musTitle.update(ui, info.mus_title)
         info.mus_artist = txt_musArtist.update(ui, info.mus_artist)
+
+        tempWidth, tempLength = 0, 0
+
+        tempWidth = txt_lvlWidth.update(ui, tempWidth)
     
 
 def drawUI(surface):
