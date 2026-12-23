@@ -119,26 +119,35 @@ def sideCollide(object, rect, side, offset=0):
 
 class fadelayer:
     def __init__(self):
+        self.timer = 0
+        self.add = 0
+        self.start = 0
+        self.end = 0
+        self.done = True
+        self.color = pygame.Color(255,255,255)
         self.surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        self.surf.fill((0,0,0,0))
 
     def fade(self, start, end, add, color):
-        timer = 0
-        if add <= 0:
-            add = 1
-        self.surf.fill(color)
-        while timer < 1:
-            self.surf.set_alpha(pygame.math.lerp(start, end, ease(timer)))
-            timer += add
-            update()
+        self.start, self.end, self.add, self.color = start, end, add, pygame.Color(color)
+        self.done = False
+        self.timer = 0
+        self.surf.fill(self.color)
+        if self.add <= 0:
+            self.add = 1
 
-    def draw(self):
-        screen.blit(self.surf)
+    def draw(self, surface):
+        alpha = pygame.math.clamp(int(pygame.math.lerp(self.start, self.end, ease(self.timer))), 0, 255)
+        self.timer += self.add
+        self.done = self.timer >= 1
+        if alpha == 255:
+            surface.fill(self.color)
+        elif alpha > 0:
+            self.surf.set_alpha(alpha)
+            surface.blit(self.surf)
 
 fadeLayer = fadelayer()
 brightness = fadelayer()
-brightness.surf.fill((10,0,0,255))
-brightness.surf.set_alpha(0)
+brightness.fade(0, 0, 1, (10,0,0))
 
 def isOn(bool):
     if bool:
@@ -174,6 +183,7 @@ class Spring:
         self.image_boing = pygame.transform.rotate(self.image_boing, -rotation*90)
 
         self.image = self.image_unboing
+        self.collided = False
 
     def collide(self, object):
         if self.rect.colliderect(object.rect):
@@ -205,9 +215,12 @@ class Spring:
                     playSound = True
                     break
 
-            if playSound:
+            if playSound and self.collided != object:
                 snd.spring.stop()
                 snd.spring.play()
+            self.collided = object
+        else:
+            self.collided = False
 
 
     def update(self, player):
@@ -701,7 +714,7 @@ class Map:
         self.grav = 1
         self.maxHP = 3
         self.bg = loadimg(f'{folder}/bg.png')
-        self.mus = pygame.mixer.Sound(f'{folder}/mus.mp3')
+        mus.map = pygame.mixer.Sound(f'{folder}/mus.mp3')
         self.musPopupTimer = 0
         self.musPopupPos = 0
 
@@ -818,7 +831,7 @@ class Map:
                     mapsurf.blit(img, dest=(x*TILESIZE, y*TILESIZE), area=(((tile-1)%5)*TILESIZE, math.floor((tile-1)/5)*TILESIZE, TILESIZE, TILESIZE))
                     tiles[y][x] = Tile(x, y, collide=collision)
 
-        return map, tiles, mapsurf
+        return map, tiles, mapsurf.convert_alpha()
 
     def reset(self):
         global playerList
@@ -836,6 +849,7 @@ class Map:
         player.camera.blit(self.bg, dest=((player.cameraPos[0]/4)%CAM_WIDTH, 0))
                     
     def drawObjects(self, player):
+        global popupX
         self.drawBG(player)
         player.camera.blit(self.bgmapsurf, dest=player.cameraPos)
         player.camera.blit(self.mapsurf, dest=player.cameraPos)
@@ -844,10 +858,11 @@ class Map:
         if self.musPopupTimer < 210 and PLAYERS == 1:
             self.musPopupTimer += 1
             if self.musPopupTimer <= 30:
-                self.musPopupPos = (self.musPopupTimer/30-1)*self.musPopup.get_width()
+                popupX = (self.musPopupTimer/30-1)*self.musPopup.get_width()
             elif self.musPopupTimer >= 180:
-                self.musPopupPos = ((self.musPopupTimer-150)/30-1)*-self.musPopup.get_width()
-            player.camera.blit(self.musPopup, (self.musPopupPos, HEIGHT-40))
+                popupX = ((self.musPopupTimer-150)/30-1)*-self.musPopup.get_width()
+            popupX
+            player.camera.blit(self.musPopup, (popupX, CAM_HEIGHT-40))
 
     def update(self):
         for player in playerList:
@@ -903,8 +918,6 @@ class Player:
         self.speed = 8
         self.coyoteTime = 0
         self.won = False
-        self.fadeLayer.timer = 0
-        self.fadeLayer.start, self.fadeLayer.end = OPAQUE, TRANSPARENT
         self.facing = 1
         self.dead = False
         self.deathType = ''
@@ -912,6 +925,7 @@ class Player:
         self.canMove = True
         self.health = 3
         self.invuln = 0
+        self.fadeLayer.fade(255, 0, 1/FPS, (0,0,0))
 
     def debug_drawRect(self):
         global playerList
@@ -924,14 +938,13 @@ class Player:
                 pygame.draw.rect(self.camera, (255, 0, 0), tempRect)
 
     def win(self, exitType):
-        global playerList, currentMap, menu
+        global playerList, currentMap, menu, GAMESTATE
         if not self.won:
             if self.crouching:
                 self.prevPos = pygame.FRect(self.prevPos[0], self.prevPos[1]-self.size/4, self.prevPos[2], self.prevPos[3]+self.size/4)
                 self.rect = pygame.FRect(self.rect[0], self.rect[1]-self.size/4, self.rect[2], self.rect[3]+self.size/4)
                 self.crouching = False
-            self.fadeLayer.start, self.fadeLayer.end = 100, 100
-            self.fadeLayer.timer = 0
+            self.fadeLayer.fade(100, 100, 0, (0,0,0))
             self.score = int(self.score)
             if self.timer < MINUTE/2:
                 self.scoreBonuses[0] = 5000
@@ -960,7 +973,7 @@ class Player:
                 allWon = False
         if allWon and self.winTimer == -1:
             self.winTimer = 1
-            currentMap.mus.stop()
+            mus.map.stop()
             if CLEARMUS:
                 mus_clear.play()
             else:
@@ -968,22 +981,31 @@ class Player:
         if self.winTimer > 0:
             self.winTimer += 1
         if self.winTimer > 120 and not any(self.scoreBonuses) and self.fadeLayer.timer > 2:
-            currentMap.mus.play()
+            restart = False
+
             for player in playerList:
                 player.lastCheckpoint = (currentMap.spawnPos[0], currentMap.spawnPos[1]-TILESIZE)
                 player.score = 0
                 player.timer = 0
                 player.checkpoint = None
                 player.reset()
-                player.fadeLayer.start, player.fadeLayer.end = OPAQUE, TRANSPARENT
-                player.fadeLayer.timer = 0
                 player.coins = 0
-            currentMap.reset()
+                
+            if restart:
+                mus.map.play()
+                currentMap.reset()
+
+            if currentMap.path.split("/")[-1] in nextLevels:
+                loadLevel(f'assets/levels/{nextLevels[currentMap.path.split("/")[-1]]}')
+            else:
+                menu.type = menus.PLAY
+                GAMESTATE = states.MENU
+                fadeLayer.fade(255, 0, 1/FPS, (0,0,0))
 
     def die(self, deathType):
         global playerList
         if len(playerList) == 1:
-            currentMap.mus.stop()
+            mus.map.stop()
         if self.deathTimer == 0:
             if deathType == 'normal':
                 snd.spike.stop()
@@ -998,15 +1020,14 @@ class Player:
                 self.deathTimer = FPS
             self.deathType = deathType
         if self.deathTimer == FPS:
-            self.fadeLayer.start, self.fadeLayer.end = TRANSPARENT, OPAQUE
-            self.fadeLayer.timer = 0
+            self.fadeLayer.fade(0, 255, 1/FPS, (0,0,0))
             if self.deathType == 'reset':
                 self.deathTimer = 30
         self.deathTimer -= 1
 
         if self.deathTimer == 0:
             if len(playerList) == 1:
-                currentMap.mus.play()
+                mus.map.play()
                 currentMap.reset()
             self.reset()
 
@@ -1362,10 +1383,8 @@ class Player:
             self.camera.blit(score, score_rect)
             self.camera.blit(coins, coins_rect)
             self.camera.blit(helth, helth_rect)
-
-            self.camera.blit(self.fadeLayer.surf)
         else:
-            self.camera.blit(self.fadeLayer.surf)
+            self.fadeLayer.draw(self.camera)
             allWon = True
             winners = len(playerList)
             for player in playerList:
@@ -1387,7 +1406,6 @@ class Player:
                     delay1, delay2, delay3 = 55, 110, 270
                 else:
                     delay1, delay2, delay3 = 40, 50, 120
-                self.camera.blit(self.fadeLayer.surf)
                 youwin, youwin_rect = drawText('You Won!', font=font_l)
                 youwin_rect.center = (CAM_WIDTH/2, pygame.math.lerp(-200, CAM_HEIGHT/8, ease(self.winTimer/30)))
                 self.camera.blit(youwin, youwin_rect)
@@ -1422,7 +1440,7 @@ class Player:
                         self.scoreBonuses[bonuses] = 0
                     snd.register.play()
                     self.winTimer = delay3
-                    self.fadeLayer.start, self.fadeLayer.end = 100, OPAQUE
+                    self.fadeLayer.fade(100, 255, 1/FPS, (0,0,0))
                     self.fadeLayer.timer = -4
 
                 if self.winTimer > delay3:
@@ -1436,10 +1454,10 @@ class Player:
                             snd.tally.play()
                         if not any(self.scoreBonuses):
                             snd.register.play()
-                            self.fadeLayer.start, self.fadeLayer.end = 100, OPAQUE
+                            self.fadeLayer.fade(100, 255, 1/FPS, (0,0,0))
                             self.fadeLayer.timer = -4
                 if self.winTimer > delay3 and not any(self.scoreBonuses) and self.fadeLayer.timer > 0:
-                    self.camera.blit(self.fadeLayer.surf)
+                    pass
 
     def drawPlayer(self):
         global playerList
@@ -1521,9 +1539,12 @@ class Player:
         if not self.won and self.deathType == '' and GAMESTATE == states.PLAYING:
             self.timer += 1
 
-        self.fadeLayer.fade()
-        self.fadeLayer.update()
-        self.drawUI()
+        if self.won and not pygame.math.lerp(self.fadeLayer.start, self.fadeLayer.end, ease(self.fadeLayer.timer)) > 100:
+            self.fadeLayer.draw(self.camera)
+            self.drawUI()
+        else:
+            self.drawUI()
+            self.fadeLayer.draw(self.camera)
 
 with open('assets/title.map', 'r') as f:
     tempData = json.load(f)
@@ -1534,27 +1555,43 @@ class Menu:
         self.bg = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         self.bg.fill((0,0,0,100))
         self.prevType = None
+        self.prevOption = menus.TITLE
         self.type = menus.TITLE
         self.cursor = 0
         self.menuDelay = 0
         self.nextOption = None
 
     def changeMenu(self, option, delay=False):
+        global menus
         if delay:
-            self.menuDelay = SECOND
+            self.menuDelay = SECOND/3
             self.nextOption = option
+            self.prevOption = self.type
+            if option != None:
+                menus.prevMenus[self.nextOption] = self.type
         else:
+            if option != None:
+                menus.prevMenus[option] = self.type
+            self.prevOption = self.type
             self.type = option
 
     def goBack(self):
         if self.type != None and self.type != menus.PAUSE:
-            self.type = menus.prevMenus[self.type]
+            self.type, self.prevOption = menus.prevMenus[self.type], self.type
 
     def draw(self):
-        global run, GAMESTATE, menu_anim
+        global run, GAMESTATE
         if self.type != None:
             screen.blit(self.bg)
         textList, options, images = [], [], []
+
+        if transitions.title_timer == 60 and GAMESTATE == states.MENU:
+            temp_logo = img_logo_reveal
+            screen.blit(pygame.transform.scale(img_titlebg, (WIDTH, HEIGHT)), dest=(-(pygame.time.get_ticks()/6%WIDTH), 0))
+            screen.blit(pygame.transform.scale(img_titlebg, (WIDTH, HEIGHT)), dest=(-(pygame.time.get_ticks()/6%WIDTH-WIDTH), 0))
+            screen.blit(img_titlemap, dest=(-(pygame.time.get_ticks()/3%img_titlemap.get_width()), HEIGHT-img_titlemap.get_height()))
+            screen.blit(img_titlemap, dest=(-(pygame.time.get_ticks()/3%img_titlemap.get_width()-img_titlemap.get_width()), HEIGHT-img_titlemap.get_height()))
+
 
         if self.type == menus.PAUSE:
 
@@ -1576,7 +1613,7 @@ class Menu:
 
             text, rect = drawText('Return to Main Menu', font2_l, color=(255,0,0))
             rect.midtop = (WIDTH/2, 330)
-            options.append([text, rect])
+            options.append([text, rect, optTypes.FUNCTION])
 
             text, rect = drawText('Quit', font2_l, color=(255,0,0))
             rect.midtop = (WIDTH/2, 400)
@@ -1657,28 +1694,22 @@ class Menu:
             options.append([text, rect, optTypes.BACK])
 
         elif self.type == menus.TITLE:
-
-            if self.prevType != self.type:
-                menu_anim = -30
             
-            if menu_anim < 60:
-                menu_anim += 1
-            if menu_anim == 59:
+            if transitions.title_timer < 60:
+                transitions.title_timer += 1
+                temp_logo = img_logo
+            else:
+                temp_logo = img_logo_reveal
+            if transitions.title_timer == 59:
                 snd.release.play()
-                fadeLayer.fade(255, 0, 1/FPS, (255,255,255))
-
-            if menu_anim == 60:
-                screen.blit(pygame.transform.scale(img_titlebg, (WIDTH, HEIGHT)), dest=(-(pygame.time.get_ticks()/6%WIDTH), 0))
-                screen.blit(pygame.transform.scale(img_titlebg, (WIDTH, HEIGHT)), dest=(-(pygame.time.get_ticks()/6%WIDTH-WIDTH), 0))
-                screen.blit(img_titlemap, dest=(-(pygame.time.get_ticks()/3%img_titlemap.get_width()), HEIGHT-img_titlemap.get_height()))
-                screen.blit(img_titlemap, dest=(-(pygame.time.get_ticks()/3%img_titlemap.get_width()-img_titlemap.get_width()), HEIGHT-img_titlemap.get_height()))
+                fadeLayer.fade(1000, 0, 1/FPS*2, (255,255,255))
 
             rect = img_logo.get_rect()
-            transition = math.sin(menu_anim/20)*300
+            transition = math.sin(transitions.title_timer/20)*300
             rect.midtop = (WIDTH/2, transition)
-            screen.blit(img_logo, rect)
+            screen.blit(temp_logo, rect)
 
-            if menu_anim == 60:
+            if transitions.title_timer == 60:
 
                 splashText, rect = drawText(splashtext, font=font2_l, color=(255,255,0))
                 splashText = pygame.transform.rotozoom(splashText, 20, 1+math.sin(pygame.time.get_ticks()/200)/8)
@@ -1688,11 +1719,37 @@ class Menu:
 
                 text, rect = drawText('Play!', font=font2_l)
                 rect.topleft = (100, 400)
-                options.append([text, rect])
+                options.append([text, rect, optTypes.ENTER, menus.PLAY, True])
+
+                text, rect = drawText('Level Editor', font=font2_l)
+                rect.topleft = (100, 450)
+                options.append([text, rect, optTypes.ENTER, menus.EDITOR_WORLD, True])
+
+                text, rect = drawText('Options', font=font2_l)
+                rect.topleft = (100, 500)
+                options.append([text, rect, optTypes.ENTER, menus.OPTION, True])
 
                 text, rect = drawText('bye', font=font2_l, color=(255,0,0))
                 rect.topleft = (100, 600)
                 options.append([text, rect, optTypes.QUIT])
+
+        elif self.type == menus.PLAY:
+
+            text, rect = drawText('Play the Game!', font2_xl)
+            rect.midtop = (WIDTH/2, 20)
+            textList.append([text, rect])
+
+            text, rect = drawText('Tutorial (Unfinished!)', font=font2_l)
+            rect.topleft = (100, 400)
+            options.append([text, rect, optTypes.FUNCTION])
+
+            text, rect = drawText('Main Game', font=font2_l)
+            rect.topleft = (100, 450)
+            options.append([text, rect])
+
+            text, rect = drawText('Back', font=font2_l, color=(255,0,0))
+            rect.topleft = (100, 500)
+            options.append([text, rect, optTypes.BACK])
 
         maxOptions = len(options)
 
@@ -1825,10 +1882,22 @@ class Menu:
                             GAMESTATE = states.PLAYING
                             self.changeMenu(None)
 
+                        case 3, menus.PAUSE:
+                            GAMESTATE = states.MENU
+                            mus.map.stop()
+                            transitions.title_done = False
+                            transitions.title_timer = -30
+                            self.changeMenu(menus.TITLE)
+
+                        case 0, menus.PLAY:
+                            GAMESTATE = states.PLAYING
+                            loadLevel('assets/levels/tutorial')
+                            self.type = None
+                            
 
         if keyPress_single(pygame.K_ESCAPE) or keyPress_single(pygame.K_x):
             self.goBack()
-            if not(self.type == None or self.type == menus.PAUSE):
+            if not(self.type == None or self.type == menus.PAUSE) and menus.prevMenus[self.type] != self.type:
                 snd.menuBack.play()
 
         if self.type != None and len(options) > 0 and not(int(self.menuDelay/6)%2):
@@ -1968,11 +2037,11 @@ def update():
 
     menu.draw()
 
-    fadeLayer.draw()
+    fadeLayer.draw(screen)
 
     prevKeys = pygame.key.get_pressed()
 
-    screen.blit(brightness.surf)
+    brightness.draw(screen)
 
     screen2 = pygame.transform.scale(screen, display.get_size())
 
@@ -2014,6 +2083,8 @@ def loadLevel(path):
         player.health = currentMap.maxHP
         player.spawnPoint = player.lastCheckpoint
         player.reset()
+        mus.map.stop()
+        mus.map.play()
 
 currentMap = Map()
 

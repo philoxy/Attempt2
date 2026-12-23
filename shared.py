@@ -48,7 +48,13 @@ class menus:
     VOLUME = 3
     CONTROL = 4
     TITLE = 5
-    prevMenus = [None, PAUSE, PAUSE, OPTION, OPTION, TITLE]
+    PLAY = 6
+    EDITOR_WORLD = 7
+    EDITOR_LEVEL = 8
+    prevMenus = [None, PAUSE, PAUSE, OPTION, OPTION, TITLE, TITLE, EDITOR_WORLD]
+
+class transitions:
+    title_done, title_timer = False, -30
 
 GAMESTATE = states.MENU
 
@@ -96,6 +102,7 @@ class snd:
 
 class mus:
     editor = pygame.mixer.Sound('assets/mus/villa.mp3')
+    map = pygame.mixer.Sound('assets/mus/villa.mp3')
 
 if CLEARMUS:
     mus.clear = pygame.mixer.Sound('assets/mus/clear.mp3')
@@ -111,7 +118,8 @@ font2_l = pygame.font.Font('assets/font/s1.otf', size=40)
 font2_xl = pygame.font.Font('assets/font/s1.otf', size=70)
 
 img_logo = loadimg('assets/logo.png')
-img_titlebg = loadimg('assets/levels/lv1/bg.png')
+img_logo_reveal = loadimg('assets/logo_reveal.png')
+img_titlebg = loadimg('assets/levels/tutorial/bg.png')
 
 def setVolume():
     for sound in vars(snd).values():
@@ -160,7 +168,7 @@ prevKeys = pygame.key.get_pressed()
 rotatableTiles = [59, 60, 62, 66]
 
 splashTexts = [
-    "0% AI, but still 100% Slop!",
+    "0% AI, 100% Slop",
     "Based off the original idea of a\nsequel to a sequel!",
     "Also play Philooxy's Phishing!",
     "sog...",
@@ -201,12 +209,79 @@ splashTexts = [
     "You should sleep...",
     "gggggggggg",
     "beefy die",
-    "Here comes the sun!\n...Where'd it go?",
+    "Here comes the sun!\n...Hey, where'd it go?",
     "Pinnacle of humor amirite?",
     "No original music!",
     "Hey guys welcome to my\nminecraft lets play",
     "Electric Boogaloo",
-    "What time is it?"
+    "What time is it?",
+    "Who parked their car...\n...on my SANDWICH??",
+    "This splashtext appears twice!",
+    "Look under there!",
+    "Pneumonoultramicroscopicsilicovolcanoconiosis",
+    "Antidisestablishmentarianism",
+    "That's all there is.\nYou can close the game now.",
+    "Have you tried turning\nit off and back on again?",
+    "Soday Joins the Battle!",
+    "I Feel So Sigma",
+    '"]  splashtext = splashTexts[random.randint(0, len(splashTexts)-1)]',
+    "MazeTest3 When",
+    "Garnular!",
+    "No, Battery isn't in this game",
+    "Bugs? What bugs?",
+    "Attempt 3 coming when I give up",
+    "IDFB 2 Tomorrow!",
+    "Also play SRB2!",
+    "Made in Python!",
+    "pygame-ce ONLY!!!",
+    "No more purple buttons!",
+    "meow",
+    "Origins",
+    "Hard Mode Enabled!",
+    "Technically made in C!",
+    "embed fail, laugh at\nthis user",
+    "No splashtext for you!",
+    "I forgor",
+    "Batteries not included!",
+    "Also play GTTTATINT!",
+    "roblox is too harddd",
+    "Now with microtransactions!\nNow pay up.",
+    "What if i told you...\nHour of Boredom TWO",
+    "Listen to FearofDark!",
+    "gyuuu",
+    "Now on mobile!",
+    "Runs on macOS X!",
+    "Leave first, so it saves",
+    "Press F1 for help!",
+    "Gonna go press F25",
+    "is now corporate slop!\nAlso check out our AI features!",
+    "waow",
+    "sudo apt update attempt2",
+    "Hey Claude, make a platformer for me",
+    "I bet none of you\nget these references",
+    "Can it run Attempt 2?",
+    "Free Download No Virus",
+    "my name is mercedes benz",
+    "こんにちは！\nBet you can't read that!",
+    "\n\n\n\n\n\n\n\n\n\n\n\n\nOver here!",
+    "shut up windows",
+    "Go play Among Us!\n...What?",
+    "Why are splashtexts always yellow?",
+    "Go star it on GitHub!",
+    "Why are they even called\nsplashtexts?",
+    "Now with vectors!",
+    "Super rare splashtext!\nGo buy a lottery ticket!",
+    "Super rare splashtext!\nGo buy a lottery ticket!",
+    "It's over 9000!\n(divided by 900)",
+    "Hoping I don't give up again!!",
+    "Just failed history!",
+    "You can ignore that\ngame breaking bug",
+    "hey its me its soday",
+    "its pronounced 'so duh ii'"
 ]
 
+nextLevels = {}
+
 splashtext = splashTexts[random.randint(0, len(splashTexts)-1)]
+
+#splashtext = splashTexts[-1]

@@ -35,7 +35,7 @@ singleTilesOnly = [56, 57, 58]
 
 editorDir = 'assets/editor/'
 world = '../levels'
-mapname = 'lv1'
+mapname = 'tutorial'
 dir = f'{editorDir}{world}/{mapname}/level.map'
 
 #title map
