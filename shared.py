@@ -103,6 +103,8 @@ class snd:
 class mus:
     editor = pygame.mixer.Sound('assets/mus/villa.mp3')
     map = pygame.mixer.Sound('assets/mus/villa.mp3')
+    
+    win = pygame.mixer.Sound('assets/mus/victory.wav')
 
 if CLEARMUS:
     mus.clear = pygame.mixer.Sound('assets/mus/clear.mp3')

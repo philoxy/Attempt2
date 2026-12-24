@@ -975,9 +975,10 @@ class Player:
             self.winTimer = 1
             mus.map.stop()
             if CLEARMUS:
-                mus_clear.play()
+                mus.clear.play()
             else:
                 snd.win.play()
+                mus.win.play()
         if self.winTimer > 0:
             self.winTimer += 1
         if self.winTimer > 120 and not any(self.scoreBonuses) and self.fadeLayer.timer > 2:
@@ -1580,7 +1581,7 @@ class Menu:
             self.type, self.prevOption = menus.prevMenus[self.type], self.type
 
     def draw(self):
-        global run, GAMESTATE
+        global run, GAMESTATE, editorworldoffset
         if self.type != None:
             screen.blit(self.bg)
         textList, options, images = [], [], []
@@ -1591,7 +1592,6 @@ class Menu:
             screen.blit(pygame.transform.scale(img_titlebg, (WIDTH, HEIGHT)), dest=(-(pygame.time.get_ticks()/6%WIDTH-WIDTH), 0))
             screen.blit(img_titlemap, dest=(-(pygame.time.get_ticks()/3%img_titlemap.get_width()), HEIGHT-img_titlemap.get_height()))
             screen.blit(img_titlemap, dest=(-(pygame.time.get_ticks()/3%img_titlemap.get_width()-img_titlemap.get_width()), HEIGHT-img_titlemap.get_height()))
-
 
         if self.type == menus.PAUSE:
 
@@ -1750,6 +1750,24 @@ class Menu:
             text, rect = drawText('Back', font=font2_l, color=(255,0,0))
             rect.topleft = (100, 500)
             options.append([text, rect, optTypes.BACK])
+
+        elif self.type == menus.EDITOR_WORLD:
+
+            if self.prevType != self.type:
+                editorworldoffset = 0
+                self.cursor = 1
+            worldList = os.listdir('assets/editor')
+            
+            #editorworldoffset = pygame.math.clamp(editorworldoffset, 0, len(worldList)-1)
+
+            for world in range(editorworldoffset, editorworldoffset+5):
+                if world > len(worldList)-1:
+                    break
+                text, rect = drawText(worldList[world], font=font2_l)
+                rect.topleft = (100, WIDTH/7*(world-editorworldoffset+1))
+                options.append([text, rect])
+
+            print(self.cursor - editorworldoffset)
 
         maxOptions = len(options)
 
